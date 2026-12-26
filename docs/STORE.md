@@ -2,6 +2,7 @@
 
 ダッシュボードに入れる文の原本。
 変えるときは、ここを直してからダッシュボードに写す。
+拡張の ID は `kijicehmaonheamkhehgnnnnghoijpgk`。
 
 ## 掲載情報
 
@@ -135,6 +136,18 @@ The content script runs only on https://*.console.aws.amazon.com/*, the AWS cons
 3つの表明（売らない、目的の外で使わない、信用の判断に使わない）には、すべてチェックを入れる。
 
 プライバシーポリシーの URL は https://github.com/kagamirror123/aws-console-frame/blob/main/PRIVACY.md 。
+
+## テスト手順（審査する人向け。500字まで）
+
+```
+The settings page needs no sign-in: click the extension icon.
+
+To see it on a page, sign in to https://console.aws.amazon.com with any AWS account and reload the page. A small tag appears at the bottom right with the account name or number.
+1. Click the tag and set Label to Production. Red corners and a red header appear, and the tab icon gets a red dot.
+2. Switch to another AWS region, then set Usual region to the first one. The tag says you are elsewhere.
+
+It changes nothing in AWS.
+```
 
 ## 配布
 
