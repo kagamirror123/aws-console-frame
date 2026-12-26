@@ -1,0 +1,140 @@
+@import "../../components/tokens.css";
+@import "../../components/marks.css";
+@import "../../components/tag.css";
+@import "./controls.css";
+
+/* color-scheme は host に書いても、WXT の all: initial !important に負ける */
+.root {
+  color-scheme: light;
+
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* AWS の要素に隠れないよう、本番の印と札のそれぞれを最前面に置く（host は重なりの順を持たない）。
+   押せる所は札と付け替えの画面だけで、印は下の操作を遮らない */
+.mark,
+.tag {
+  z-index: 2147483647;
+}
+
+.tag {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  max-inline-size: calc(100vw - 24px);
+  anchor-name: --tag;
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 0;
+    box-shadow: 0 0 0 4px #1d6fd8;
+  }
+
+  &:hover {
+    background: #1d2631;
+  }
+}
+
+.panel {
+  position: fixed;
+  inset: auto;
+  margin: 8px;
+  position-anchor: --tag;
+  position-area: block-start span-inline-start;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
+  inline-size: min(360px, 100vw - 16px);
+  max-block-size: calc(100dvh - 16px);
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 30%);
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+
+  &:popover-open {
+    display: grid;
+    gap: 14px;
+  }
+
+  header {
+    display: grid;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  header span {
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* 拡張が更新されると、開いたままのページの付け替えは効かなくなる。印と札は残し、読み直しを促す */
+.stale {
+  display: none;
+  gap: 8px;
+
+  p {
+    margin: 0;
+  }
+}
+
+:host([data-stale]) {
+  .live {
+    display: none;
+  }
+
+  .stale {
+    display: grid;
+  }
+}
+
+.live {
+  display: grid;
+  gap: 14px;
+}
+
+@media print {
+  .mark,
+  .tag {
+    display: none;
+  }
+}

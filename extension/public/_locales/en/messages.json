@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "AWS Console Frame"
+  },
+  "extDescription": {
+    "message": "Makes it obvious when you are in production in the AWS console, and tells you when you are in a region you don't normally use."
+  }
+}

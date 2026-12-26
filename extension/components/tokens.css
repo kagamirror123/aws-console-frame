@@ -1,0 +1,12 @@
+:root,
+.root {
+  --surface: light-dark(#fff, #161d26);
+  --text: light-dark(#16191f, #e8ebf0);
+  --muted: light-dark(#56616f, #a4afbd);
+  --line: light-dark(#d5dae1, #2f3a47);
+  --well: light-dark(#e9edf1, #0d131a);
+  --raised: light-dark(#fff, #35414f);
+  --hover: light-dark(#dfe4ea, #1c2530);
+  --accent: light-dark(#1b4b91, #8ab8ff);
+  --focus: light-dark(#1d6fd8, #8ab8ff);
+}

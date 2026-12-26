@@ -1,0 +1,79 @@
+/* 付け替えの部品。色は light-dark() で、使う側の color-scheme に従う */
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  inline-size: 100%;
+  padding: 0;
+  margin-block-end: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+
+  span {
+    flex: none;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 400;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* 選択肢を1つのくぼみに並べ、選んだものだけを浮かせる */
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--well);
+}
+
+.choice {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  cursor: pointer;
+
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  span {
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  &:hover span {
+    background: var(--hover);
+  }
+
+  input:checked + span {
+    background: var(--raised);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 28%);
+    font-weight: 600;
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+}

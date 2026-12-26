@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [".output/**", ".wxt/**", "node_modules/**"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "perf": "warn"
+  },
+  "rules": {
+    "no-await-in-loop": "off",
+    // Playwright の fixture は、使わない引数も {} で受ける決まり
+    "no-empty-pattern": "off",
+    "unicorn/consistent-function-scoping": "off"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  }
+}

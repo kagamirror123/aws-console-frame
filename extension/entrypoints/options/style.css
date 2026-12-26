@@ -1,0 +1,726 @@
+@import "../../components/tokens.css";
+@import "../../components/marks.css";
+@import "../../components/tag.css";
+
+:root {
+  --page: light-dark(#fafbfc, #0c1117);
+  color-scheme: light dark;
+  background: var(--page);
+  color: var(--text);
+  font:
+    14px/1.6 system-ui,
+    sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+fieldset {
+  margin: 0;
+}
+
+fieldset {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Chrome は拡張のページの body を 75% に縮めるので、戻す */
+body {
+  font-size: inherit;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px;
+  max-inline-size: 980px;
+  margin-inline: auto;
+  padding: 36px 28px 56px;
+}
+
+main > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.language {
+  display: flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--well);
+
+  label {
+    position: relative;
+    cursor: pointer;
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  span {
+    display: block;
+    padding: 3px 12px;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  input:checked + span {
+    background: var(--raised);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
+    color: var(--text);
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid var(--focus);
+  }
+}
+
+h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 600;
+
+  img {
+    inline-size: 34px;
+  }
+}
+
+h2 {
+  margin-block-end: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+h3 {
+  margin-block-end: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+p {
+  color: var(--muted);
+  font-size: 12px;
+  text-wrap: pretty;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* 見本。上のタブで区分を切り替え、画面の中の札で位置を選ぶ */
+.stage {
+  overflow: clip;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--line);
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    padding: 8px 10px 0;
+    background: light-dark(#dfe3e8, #1d2126);
+  }
+
+  .tabs button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 1 auto;
+    min-inline-size: 0;
+    padding: 8px 11px 8px 10px;
+    border: 0;
+    border-radius: 9px 9px 0 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+
+    img {
+      flex: none;
+      inline-size: 16px;
+    }
+
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &:hover {
+      background: light-dark(#edf0f3, #282d34);
+    }
+
+    &[aria-pressed="true"] {
+      background: light-dark(#fff, #343a42);
+      color: var(--text);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  .screen {
+    --header-height: 44px;
+    --footer-height: 34px;
+    --watermark-bottom: 40px;
+    block-size: 318px;
+
+    /* 検索欄とアカウント名の代わり */
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block-start: 11px;
+      block-size: 22px;
+      border-radius: 6px;
+    }
+
+    &::before {
+      inset-inline-start: 36px;
+      inline-size: 34%;
+      border: 1px solid #56616f;
+    }
+
+    &::after {
+      inset-inline-end: 36px;
+      inline-size: 110px;
+      background: #ffffff1c;
+    }
+  }
+}
+
+/* 見本は色を見せるものなので、強制カラーでも色を残す */
+.stage,
+.screen {
+  forced-color-adjust: none;
+}
+
+/* 小さなコンソール。AWS と同じく、ヘッダーとフッターは明るい表示でも濃紺にする */
+.screen {
+  --navy: #161d26;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: inline-size;
+  background:
+    linear-gradient(var(--navy) 0 0) top / 100% var(--header-height) no-repeat,
+    linear-gradient(var(--navy) 0 0) bottom / 100% var(--footer-height) no-repeat,
+    light-dark(#fff, #1b232d);
+
+  .mark {
+    position: absolute;
+    --watermark-size: 13cqi;
+  }
+}
+
+/* 表の代わりの、薄い行 */
+.lines {
+  position: absolute;
+  inset: calc(var(--header-height) + 48px) 36px calc(var(--footer-height) + 16px);
+  background: repeating-linear-gradient(var(--line) 0 1px, #0000 1px 34px);
+  opacity: 0.7;
+}
+
+.stage label {
+  position: absolute;
+  cursor: pointer;
+
+  &[data-position$="left"] {
+    inset-inline-start: 16px;
+  }
+
+  &[data-position$="center"] {
+    inset-inline: 0;
+    inline-size: fit-content;
+    margin-inline: auto;
+  }
+
+  &[data-position$="right"] {
+    inset-inline-end: 16px;
+  }
+
+  &[data-position^="top"] {
+    inset-block-start: calc(var(--header-height) + 10px);
+  }
+
+  &[data-position="top-center"] {
+    inset-block-start: var(--header-height);
+
+    .ghost {
+      border-block-start: 0;
+      border-radius: 0 0 11px 11px;
+    }
+  }
+
+  &[data-position^="bottom"] {
+    inset-block-end: 6px;
+  }
+
+  input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  input:focus-visible + span {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* フッターは明るい表示でも濃紺なので、いつも暗い表示の色にする */
+  &[data-position^="bottom"] {
+    color-scheme: dark;
+  }
+
+  /* 幅が足りないときは、左右を1段下げて、中央の札と重ねない */
+  @media (width < 480px) {
+    &:is([data-position="top-left"], [data-position="top-right"]) {
+      inset-block-start: calc(var(--header-height) + 40px);
+    }
+  }
+
+  &:hover .ghost {
+    background: light-dark(#eef1f4, #2a3440);
+    color: var(--text);
+  }
+}
+
+/* 選んでいない位置。輪郭だけにして、選んだ札より目立たせない */
+.ghost {
+  display: block;
+  padding: 0 11px;
+  border: 1px dashed light-dark(#a9b3bf, #56616f);
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 22px;
+}
+
+/* 見本を左、選ぶ所を右に置き、選んだ結果を見ながら変えられるようにする */
+.look {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 316px;
+  gap: 24px 40px;
+
+  @media (width < 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stage + p {
+    margin-block-start: 10px;
+  }
+
+  .marks + p {
+    margin-block-start: 10px;
+  }
+}
+
+/* 見せ方。小さな絵・名前・チェックを1行に収め、選んだものは輪郭を濃くする */
+.marks {
+  display: grid;
+  gap: 8px;
+
+  @media (500px <= width < 900px) {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 14px 9px 10px;
+    border-radius: 10px;
+    box-shadow: 0 0 0 1px var(--line);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--hover);
+    }
+
+    &:has(:checked) {
+      background: var(--surface);
+      box-shadow: 0 0 0 1.5px var(--muted);
+    }
+  }
+
+  span {
+    flex: 1;
+  }
+
+  .screen {
+    --header-height: 9px;
+    --footer-height: 5px;
+    --corner-length: 9px;
+    --corner-thickness: 2px;
+    --glow-size: 9px;
+    --watermark-bottom: 7px;
+    --watermark-opacity: 0.5;
+    flex: none;
+    inline-size: 82px;
+    block-size: 46px;
+    border-radius: 5px;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+}
+
+input[type="checkbox"] {
+  flex: none;
+  inline-size: 15px;
+  block-size: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.colors {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  input {
+    appearance: none;
+    inline-size: 18px;
+    block-size: 18px;
+    margin: 0;
+    border-radius: 50%;
+    background: var(--swatch);
+    forced-color-adjust: none;
+    cursor: pointer;
+
+    &:hover {
+      scale: 1.12;
+    }
+
+    &:checked {
+      box-shadow:
+        0 0 0 2px var(--page),
+        0 0 0 4px var(--text);
+    }
+
+    &:focus-visible {
+      outline-offset: 5px;
+    }
+  }
+}
+
+p + table {
+  margin-block-start: 14px;
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+thead th {
+  padding: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: start;
+}
+
+tbody :is(th, td) {
+  padding-block: 6px;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+}
+
+tbody th {
+  padding-inline-end: 20px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+
+  &::before {
+    content: "";
+    display: inline-block;
+    inline-size: 8px;
+    block-size: 8px;
+    margin-inline-end: 10px;
+    border-radius: 50%;
+    background: var(--group);
+    forced-color-adjust: none;
+    vertical-align: 1px;
+  }
+}
+
+td {
+  padding-inline-end: 20px;
+
+  &:last-child {
+    padding-inline-end: 0;
+  }
+}
+
+/* 名前と語の列に、残りの幅を渡す */
+@media (width >= 720px) {
+  .accounts td,
+  .groups td:not(.group-name, .group-words) {
+    inline-size: 0;
+  }
+
+  .group-name {
+    inline-size: 190px;
+  }
+}
+
+.account-number {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 文字の欄は、触れるまで枠を出さず、表を静かに保つ */
+input[type="text"] {
+  inline-size: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+
+  &:hover {
+    border-color: var(--muted);
+  }
+}
+
+.group-name input {
+  font-weight: 600;
+}
+
+.group-highlight {
+  label {
+    display: grid;
+    justify-items: center;
+  }
+
+  span {
+    display: none;
+  }
+}
+
+.groups thead th {
+  white-space: nowrap;
+}
+
+.group-remove {
+  button {
+    display: grid;
+    place-items: center;
+    inline-size: 26px;
+    block-size: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+
+    &::before {
+      content: "×" / "";
+    }
+
+    &:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 14px;
+  margin-block-start: 12px;
+
+  button {
+    padding: 5px 14px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--muted);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  .quiet {
+    border-color: #0000;
+    background: none;
+    color: var(--muted);
+  }
+}
+
+/* 開いた一覧まで CSS で描ける、ブラウザ標準の選択欄 */
+select,
+::picker(select) {
+  appearance: base-select;
+}
+
+select {
+  inline-size: 190px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--muted);
+  }
+
+  /* 自動のままの欄は引っ込め、付け替えたものだけを目立たせる */
+  &:has(option[value="auto"]:checked):not(:hover, :focus-visible, :open) {
+    border-color: #0000;
+    background: none;
+    color: var(--muted);
+  }
+
+  &::picker-icon {
+    color: var(--muted);
+    font-size: 9px;
+    align-self: center;
+  }
+
+  &::picker(select) {
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 28%);
+  }
+}
+
+option {
+  padding: 5px 10px;
+  border-radius: 6px;
+
+  &:is(:hover, :focus-visible) {
+    background: var(--hover);
+    outline: 0;
+  }
+
+  &::checkmark {
+    font-size: 11px;
+  }
+}
+
+@media (width < 720px) {
+  .accounts tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  /* 名前と番号は見れば分かるので、選択欄の見出しだけを残す */
+  .accounts thead th:nth-child(-n + 2) {
+    display: none;
+  }
+
+  .groups thead {
+    display: none;
+  }
+
+  .groups tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+  }
+
+  tbody tr {
+    padding-block: 12px;
+    border-block-start: 1px solid var(--line);
+  }
+
+  tbody tr > :is(th, td) {
+    inline-size: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .accounts tbody :is(th, .account-number) {
+    grid-column: 1 / -1;
+  }
+
+  .account-number:empty {
+    display: none;
+  }
+
+  /* 名前・目立たせる・消すを1段目に、色と語をその下に置く */
+  .group-name,
+  .group-highlight,
+  .group-remove {
+    order: -1;
+  }
+
+  .group-highlight label {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .group-highlight span {
+    display: inline;
+  }
+
+  .groups td:not(.group-name, .group-highlight, .group-remove) {
+    grid-column: 1 / -1;
+  }
+
+  td select {
+    inline-size: 100%;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

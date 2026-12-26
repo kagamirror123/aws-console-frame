@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "AWS Console Frame"
+  },
+  "extDescription": {
+    "message": "AWS コンソールで、本番にいることをひと目で分かるように示し、いつもと違うリージョンにいると知らせます。"
+  }
+}

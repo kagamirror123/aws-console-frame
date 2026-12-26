@@ -1,0 +1,109 @@
+/* どの場所でも読めるよう、明暗にかかわらず暗い地にする。色は点と目立たせる区分の字と細い線にだけ使う */
+.tag {
+  display: flex;
+  align-items: stretch;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 7px;
+  overflow: clip;
+  background: #10161e;
+  color: #dfe3e9;
+  font:
+    500 12px/22px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &[data-highlight="true"] {
+    border-color: rgb(from var(--group) r g b / 65%);
+
+    .group {
+      color: oklch(from var(--group) 0.78 min(c, 0.13) h);
+    }
+  }
+
+  /* ヘッダーの下の縁から吊るす */
+  &[data-position="top-center"] {
+    border-block-start: 0;
+    border-radius: 0 0 13px 13px;
+    font-size: 13px;
+    line-height: 28px;
+
+    .group {
+      padding-inline-start: 14px;
+    }
+
+    &::after {
+      margin-inline: 9px 15px;
+    }
+  }
+}
+
+/* 押せることを示す山形 */
+.tag::after {
+  content: "";
+  flex: none;
+  align-self: center;
+  inline-size: 5px;
+  block-size: 5px;
+  margin-inline: 8px 11px;
+  border: solid #97a2b0;
+  border-width: 1.5px 0 0 1.5px;
+  translate: 0 1.5px;
+  rotate: 45deg;
+}
+
+/* 狭い所では、名前と知らせを縮め、区分はできるだけ残す */
+.group {
+  flex: none;
+  max-inline-size: calc(100% - 31px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline-start: 10px;
+  font-weight: 600;
+
+  &::before {
+    content: "";
+    display: inline-block;
+    inline-size: 7px;
+    block-size: 7px;
+    margin-inline-end: 7px;
+    border-radius: 50%;
+    background: var(--group);
+    vertical-align: 1px;
+  }
+}
+
+.name,
+.mismatch,
+.head {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mismatch + .group {
+  max-inline-size: calc(100% - 51px);
+}
+
+/* 縮めるときは真ん中を省き、末尾の -prod などは残す */
+.name {
+  display: flex;
+  white-space: pre;
+
+  .group:not(:empty) + & {
+    margin-inline-start: 6px;
+  }
+}
+
+.mismatch {
+  padding-inline: 10px;
+  background: rgb(255 207 112 / 16%);
+  color: #ffcf70;
+}
+
+/* 色で見分けるものは、強制カラーでも色を残す */
+.tag,
+.mark {
+  forced-color-adjust: none;
+}

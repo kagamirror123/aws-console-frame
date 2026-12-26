@@ -1,0 +1,62 @@
+version: "3"
+
+tasks:
+  setup:
+    desc: 道具と依存を入れて、拡張をビルドする
+    cmds:
+      - mise install
+      - pnpm install
+      - pnpm exec playwright install chromium
+      - task: build
+
+  dev:
+    desc: 変更を監視してビルドする（chrome://extensions で .output/chrome-mv3-dev を読み込む）
+    cmds:
+      - pnpm dev
+
+  build:
+    desc: 拡張を .output/chrome-mv3 へビルドする
+    cmds:
+      - pnpm build
+
+  zip:
+    desc: ストアに上げる zip を .output に作る
+    cmds:
+      - pnpm zip
+
+  check:
+    desc: lint・整形・型・テスト・ビルド・e2e をまとめて確認する
+    cmds:
+      - pnpm lint
+      - pnpm fmt:check
+      - pnpm typecheck
+      # manifest のテストがビルドの結果を読むので、先にビルドする
+      - task: build
+      - pnpm test
+      - pnpm e2e
+
+  fmt:
+    desc: 整形する
+    cmds:
+      - pnpm fmt
+
+  icons:
+    desc: assets/icon.svg から拡張用の PNG を作り直す
+    cmds:
+      - node scripts/make-icons.ts
+
+  shots:
+    desc: 各環境・明暗・付け替え・設定の画面を .output/shots に撮る
+    env:
+      SHOTS: "1"
+    cmds:
+      - task: build
+      - pnpm e2e shots
+
+  store:
+    desc: ストアと README の画像を assets/store に作り直す（日本語の字体が要るので Mac で）
+    env:
+      STORE: "1"
+    cmds:
+      - task: build
+      - pnpm e2e store
