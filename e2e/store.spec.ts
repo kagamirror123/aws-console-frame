@@ -3,7 +3,7 @@
 import { mkdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import type { FakePage, Lang } from "./fake-console";
-import { expect, only, test, usesOregon, type Harness } from "./harness";
+import { expect, test, usesOregon, type Harness } from "./harness";
 import { image, labels, looks, production, promo, region, tabs, type Capture } from "./store-art";
 
 test.skip(process.env["STORE"] === undefined, "task store のときだけ作る");
@@ -122,8 +122,7 @@ for (const lang of ["en", "ja"] as const) {
       ] as const) {
         const name = lang === "ja" ? "本番" : "Production";
         await console.seed("sync", {
-          ...only(mark),
-          groups: [{ id: "prod", name, color, highlight: true, words: ["prod"] }],
+          groups: [{ id: "prod", name, color, marks: [mark] }],
         });
         const { tab, shot } = await capture(console, lang, {
           width: 560,
@@ -142,27 +141,51 @@ for (const lang of ["en", "ja"] as const) {
         lang === "ja"
           ? ["本番", "お客様のデモ", "共通基盤", "開発", "個人の検証"]
           : ["Production", "Customer demo", "Shared", "Development", "Playground"];
-      const rows = [
-        ["prod", "red", true, ["prod", "production", "prd"]],
-        ["a1", "violet", true, ["demo", "trial"]],
-        ["a2", "blue", false, ["billing", "audit", "network"]],
-        ["dev", "green", false, ["dev", "test", "staging"]],
-        ["a3", "pink", false, ["sandbox", "lab"]],
+      const groups = [
+        ["prod", "red", "corners", "header"],
+        ["a1", "violet", "corners"],
+        ["a2", "blue"],
+        ["dev", "green"],
+        ["a3", "pink"],
       ] as const;
       await console.seed("sync", {
-        groups: rows.map(([id, color, highlight, words], index) => ({
+        groups: groups.map(([id, color, ...marks], index) => ({
           id,
           name: names[index],
           color,
-          highlight,
-          words,
+          marks,
         })),
       });
+      // 名前から決まる -dev は表に出ず、同じ名前の shop と shop-pay が本番らしいものになる
+      const accounts = ["shop", "shop-pay", "Shop Billing", "shop-demo", "shop-lab"];
+      await console.seed(
+        "local",
+        Object.fromEntries(
+          [...accounts, "shop-dev", "shop-pay-dev"].map((name, index) => [
+            `name:11112222000${index + 1}`,
+            name,
+          ]),
+        ),
+      );
       const tab = await console.context.newPage();
-      await tab.setViewportSize({ width: 800, height: 1000 });
+      await tab.setViewportSize({ width: 1036, height: 1000 });
       await tab.goto(console.optionsUrl);
-      const table = tab.locator("table").first();
-      await expect(table).toBeVisible();
+      const table = tab.locator(".sort");
+      for (const [account, column] of [
+        ["Shop Billing", 2],
+        ["shop-demo", 1],
+        ["shop-lab", 4],
+      ] as const) {
+        const cell = table.getByRole("row", { name: account }).getByRole("radio").nth(column);
+        await cell.click();
+        await expect(cell).toBeChecked();
+      }
+      await tab.mouse.move(0, 0);
+      // 台紙が枠になるので、画面の枠は二重にしない
+      await table.evaluate((element) => {
+        element.style.border = "none";
+        element.style.borderRadius = "0";
+      });
       const src = image(await table.screenshot());
       await draw(page, labels(lang, { src, width: 0 }), `${out}/5-labels.png`);
     });

@@ -38,7 +38,7 @@ export const COPY = {
     looks: ["As loud as you like.", "Four styles, eight colors. Mix them or turn them all off."],
     labels: [
       "Your accounts, your labels.",
-      "Names like shop-prod just work. Change the rest when you want to.",
+      "Import the list from your AWS access portal. Sort each account with one click.",
     ],
     marks: ["Corners", "Edge glow", "Header color", "Watermark"],
     dots: ["Production", "Staging", "Development"],
@@ -51,7 +51,10 @@ export const COPY = {
     region: ["関数が、全部消えた？", "ここは東京。いつも使っているのは、オレゴンです。"],
     tabs: ["7枚のタブ。本番は1枚。", "切り替える前に、アイコンの点で分かります。"],
     looks: ["目立たせ方は、好みで。", "4つの見せ方と8つの色。重ねても、全部外しても。"],
-    labels: ["区分は、自分のことばで。", "shop-prod のような名前なら、設定なしで見分けます。"],
+    labels: [
+      "区分は、自分のことばで。",
+      "アクセスポータルから一覧を取り込み、1回押すだけで分けられます。",
+    ],
     marks: ["四隅", "縁の光", "ヘッダーの色", "透かし文字"],
     dots: ["本番", "検証", "開発"],
   },
@@ -155,7 +158,7 @@ export function labels(lang: Lang, table: Shot) {
     1280,
     800,
     `body{background:#dcebe4;color:#0f231a}p{color:#355546}
-    .sheet{position:absolute;left:72px;top:246px;width:1136px;padding:26px 34px 30px;border-radius:18px;background:#fafbfc;box-shadow:0 26px 60px #0f231a40}
+    .sheet{position:absolute;left:72px;top:246px;width:1136px;border-radius:18px;overflow:hidden;background:#fff;box-shadow:0 26px 60px #0f231a40}
     .sheet img{width:100%;display:block}`,
     `${copy(COPY[lang].labels)}<div class="sheet"><img src="${table.src}"></div>${corners("#1f8a57", 22, 56, 8)}`,
   );

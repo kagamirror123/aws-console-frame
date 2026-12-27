@@ -1,6 +1,6 @@
 {
   "name": "aws-console-frame",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "A Chrome extension that shows when you are in production in the AWS console, and when you are in a region you don't normally use",
   "license": "MIT",

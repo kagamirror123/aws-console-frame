@@ -13,7 +13,8 @@ A Chrome extension that makes it obvious when you are in production in the AWS c
 - **Works without setup.** An account named `shop-prod` is treated as production. If the name gives no clue, it checks the account alias; if that doesn't help either, the tag stays gray.
 - **Notices the wrong region.** It learns the region you usually use in each account, and says so when you are somewhere else. Learning takes three different hours of use, or you can set it yourself by clicking the tag.
 - **Marks the tab.** The service icon stays, with a dot in the color of the account.
-- **Yours to change.** Pick from four styles and eight colors, and rename, add or delete labels.
+- **Your account list in one click.** Click the extension icon on your AWS access portal (the IAM Identity Center sign-in page) to import the names and numbers of your accounts, then sort them into labels with one click each.
+- **Yours to change.** Pick from four styles and eight colors for each label, or for a single account, and rename, add or delete labels.
 
 <table>
 <tr>
@@ -22,16 +23,17 @@ A Chrome extension that makes it obvious when you are in production in the AWS c
 </tr>
 <tr>
 <td><img src="assets/store/en/4-styles.png" alt="Four highlight styles: corners, edge glow, header color and watermark."></td>
-<td><img src="assets/store/en/5-labels.png" alt="The label settings, with a name, a color and words for each label."></td>
+<td><img src="assets/store/en/5-labels.png" alt="A table of accounts not sorted yet. Each row is an account, each column a label, and a click on a circle sorts the account."></td>
 </tr>
 </table>
 
-Click the extension icon to open the settings. The interface is in English and Japanese; switch in the top right of that page.
+Click the extension icon on any page other than the access portal to open the settings. The interface is in English and Japanese; switch in the top right of that page.
 
 ## Privacy
 
-The only permission is `storage`, and it runs only on `*.console.aws.amazon.com`.
-Nothing is sent to the developer. Account names and the regions you use are kept on your computer; your own settings, including the numbers of accounts you change, use Chrome sync.
+It runs by itself only on `*.console.aws.amazon.com`. On your access portal it reads the account list when you click the extension icon, or each time you open the portal if you allow that for the portal.
+Its permissions are `storage`, `activeTab` and `scripting`, plus optional access to the access portals you choose.
+Nothing is sent to the developer. Account names, the regions you use and the address of your portal are kept on your computer; your own settings, including the numbers of accounts you change, use Chrome sync.
 If you connect an AI agent yourself (see below), that agent can read all of this.
 See [PRIVACY.md](PRIVACY.md).
 
@@ -49,7 +51,7 @@ Reload any AWS tabs that were already open.
 ## Set it up with an AI agent (experimental)
 
 The settings page offers its settings as [WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools, so an agent can do things like
-“Add a blue Shared label for accounts named billing or audit, and highlight it.”
+“Add a blue Shared label, highlight it, and put the billing and audit accounts in it.”
 WebMCP is still an experiment in Chrome, so it takes some preparation:
 
 1. Enable `chrome://flags/#enable-webmcp-testing` and restart Chrome.
@@ -71,7 +73,7 @@ Then open the settings page and ask. An agent connected this way can also operat
 | `task shots` | Capture every state of the interface into `.output/shots`     |
 | `task store` | Redraw the images in `assets/store` (on a Mac, for its fonts) |
 
-The tests and images use a mock console with made-up accounts; they never connect to AWS.
+The tests and images use a mock console and a mock access portal with made-up accounts; they never connect to AWS.
 Design decisions are in [docs/DESIGN.md](docs/DESIGN.md) and the store listing is in [docs/STORE.md](docs/STORE.md), both in Japanese.
 
 ## License
