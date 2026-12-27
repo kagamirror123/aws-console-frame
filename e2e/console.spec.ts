@@ -663,7 +663,7 @@ test("区分の名前と語を変え、目立たせると、開いている画�
 
   // 透かし文字も、区分の名前になる
   await console.seed("sync", only("watermark"));
-  await expect(page.locator(".mark")).toHaveAttribute("data-name", "請求");
+  await expect(page.locator(".mark.watermark")).toHaveAttribute("data-name", "請求");
 });
 
 test("区分を消すと、そこへ付け替えたアカウントは自動に戻り、最初の一覧にも戻せる", async ({
