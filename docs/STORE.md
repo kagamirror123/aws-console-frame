@@ -3,6 +3,7 @@
 ダッシュボードに入れる文の原本。
 変えるときは、ここを直してからダッシュボードに写す。
 拡張の ID は `kijicehmaonheamkhehgnnnnghoijpgk`。
+掲載ページは https://chromewebstore.google.com/detail/aws-console-frame/kijicehmaonheamkhehgnnnnghoijpgk 。
 
 ## 掲載情報
 

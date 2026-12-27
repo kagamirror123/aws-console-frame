@@ -6,6 +6,8 @@
 
 A Chrome extension that makes it obvious when you are in production in the AWS console, and tells you when you are in a region you don't normally use.
 
+**[Add to Chrome from the Chrome Web Store](https://chromewebstore.google.com/detail/aws-console-frame/kijicehmaonheamkhehgnnnnghoijpgk)** (Chrome 144 or later). Reload any AWS tabs that were already open.
+
 ![The same delete dialog in a development and a production account. Only production has red corners and a red header.](assets/store/en/1-production.png)
 
 - **Works without setup.** An account named `shop-prod` is treated as production. If the name gives no clue, it checks the account alias; if that doesn't help either, the tag stays gray.

@@ -6,6 +6,9 @@
 
 AWS コンソールで、本番にいることをひと目で分かるように示し、いつもと違うリージョンにいると知らせる Chrome 拡張です。
 
+**[Chrome ウェブストアから入れる](https://chromewebstore.google.com/detail/aws-console-frame/kijicehmaonheamkhehgnnnnghoijpgk)**（Chrome 144 以上）。
+入れる前から開いていた AWS のタブは、読み直してください。
+
 ![開発と本番で、同じ削除の確認画面を並べたところ。本番だけに、赤い四隅と赤いヘッダーが付く。](assets/store/ja/1-production.png)
 
 - **設定なしで動く。** `shop-prod` のような名前なら、本番と見分けます。名前に手がかりがなければエイリアスも見て、それでも判断できなければ、札を灰色のままにします。
