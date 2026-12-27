@@ -26,6 +26,7 @@ import {
   saveRegion,
   watchStorage,
 } from "@/lib/store";
+import { trustedClicksOnly } from "@/lib/trusted";
 import { regionChoices, resolveView, type CurrentRegion } from "@/lib/view";
 import { Overlay } from "./Overlay";
 import css from "./style.css?inline";
@@ -86,7 +87,7 @@ export default defineContentScript({
       setLanguage(look.language);
       const theme = readTheme(document);
       const view = resolveView(accountId, region, memory, override, look.groups);
-      color = groupColor(view.group);
+      color = groupColor(view);
       void setFavicon(color);
 
       const regions = regionChoices(region, memory, override);
@@ -153,16 +154,7 @@ export default defineContentScript({
       // 付け替えの画面でのキー操作を、AWS のショートカットに渡さない
       isolateEvents: true,
       onMount(container) {
-        // ページのスクリプトが札や付け替えを押したことにして、付け替えを保存させない
-        container.addEventListener(
-          "click",
-          (event) => {
-            if (event.isTrusted) return;
-            event.preventDefault();
-            event.stopImmediatePropagation();
-          },
-          { capture: true },
-        );
+        trustedClicksOnly(container);
         root = createRoot(container);
       },
       onRemove() {

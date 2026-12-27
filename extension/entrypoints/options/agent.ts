@@ -1,17 +1,17 @@
 // 設定を AI エージェントに渡す道具（WebMCP）。人が画面で変えられることだけを、同じ保存の関数で行う。
 // 道具は設定画面だけに置く。AWS の画面に置くと、ページのスクリプトからも本番の印を消せてしまう
 import { COLORS } from "@/lib/colors";
-import { MAX_GROUPS, MAX_NAME, MAX_WORDS, newGroup, parseWords, type Group } from "@/lib/groups";
+import { MAX_GROUPS, MAX_NAME, newGroup, type Group } from "@/lib/groups";
 import { LANGUAGES, type Language } from "@/lib/i18n";
-import { MARKS } from "@/lib/marks";
+import { MARKS, type Mark } from "@/lib/marks";
 import {
   loadAll,
   POSITIONS,
   removeGroup,
   saveLanguage,
-  saveMark,
   savePosition,
   saveOverrides,
+  type LookChange,
   type OverrideChange,
   updateGroups,
 } from "@/lib/store";
@@ -55,15 +55,13 @@ function text(field: string, value: unknown, max: number): string {
   return value.trim();
 }
 
-function flag(field: string, value: unknown): boolean {
-  if (typeof value !== "boolean") throw new Error(`${field} must be true or false.`);
-  return value;
-}
-
 function list(field: string, value: unknown): unknown[] {
   if (!Array.isArray(value)) throw new Error(`${field} must be an array.`);
   return value;
 }
+
+const markList = (value: unknown): Mark[] =>
+  list("highlightStyles", value).map((mark) => oneOf("highlightStyles", mark, MARKS));
 
 function findGroup(groups: readonly Group[], id: unknown): Group {
   const group = groups.find((candidate) => candidate.id === id);
@@ -74,23 +72,33 @@ function findGroup(groups: readonly Group[], id: unknown): Group {
   return group;
 }
 
+const describeLabel = ({ id, name, color, marks }: Group) => ({
+  id,
+  name,
+  color,
+  highlightStyles: marks,
+});
+
 async function describe() {
   const { look, accounts } = await loadAll();
-  const { language, position, marks, groups } = look;
+  const { language, position, groups } = look;
   return {
     language,
     tagPosition: position,
-    highlightStyles: marks,
-    labels: groups,
+    labels: groups.map(describeLabel),
     accounts: accounts.map(({ accountId, memory, override }) => {
-      const { group, auto, autoRegion } = resolveView(accountId, null, memory, override, groups);
-      const { region } = override;
+      const view = resolveView(accountId, null, memory, override, groups);
+      const { group, auto, autoRegion } = view;
+      const { region, look: own } = override;
       return {
         accountId,
         name: memory.name,
         alias: memory.alias,
         labelId: group?.id ?? null,
         labelSource: group === null ? null : group.id === override.group ? "manual" : auto?.from,
+        color: view.color,
+        highlightStyles: view.marks,
+        ownLook: Object.keys(own ?? {}).map((key) => (key === "marks" ? "highlightStyles" : key)),
         usualRegion: region === "off" ? region : ((region ?? autoRegion)?.code ?? null),
         usualRegionSource: region ? "manual" : autoRegion ? "learned" : null,
         regionsSeen: Object.keys(memory.visits),
@@ -102,47 +110,39 @@ async function describe() {
 const readSettings: Tool = {
   name: "get_settings",
   description:
-    "Read every setting of AWS Console Frame: the labels (such as Production) with their colors and matching words, the AWS accounts seen so far with the label each one has now, and the appearance. Call this first to get label ids and account ids.",
+    "Read every setting of AWS Console Frame: the labels (such as Production) with their colors and highlight styles, the known AWS accounts with the label and look each one has now, and the appearance. ownLook lists what an account overrides instead of following its label. Call this first to get label ids and account ids.",
   inputSchema: { type: "object", properties: {} },
   // アカウント名とエイリアスは、使う人以外が付けたものもある
   annotations: { readOnlyHint: true, untrustedContentHint: true },
   execute: describe,
 };
 
+const HIGHLIGHT_STYLES = {
+  type: "array",
+  items: { type: "string", enum: MARKS },
+  description:
+    "The full set of marks on the console page. corners: bold corners. glow: glowing edge. header: tinted header. watermark: large faint label name. Empty shows only the small tag.",
+};
+
 const saveLabel: Tool = {
   name: "save_label",
   description:
-    "Create a label, or change one when id is given. An account gets a label automatically when its name (or, failing that, its alias) contains one of the label's words as a whole word: 'prod' matches shop-prod and prod01, not product. A name that matches two labels gets none, so don't reuse a word. Only the fields you pass change.",
+    "Create a label, or change one when id is given. Accounts whose names contain words such as prod, stg or dev go into the original labels prod, stg and dev by themselves; put accounts into any other label with set_accounts. Only the fields you pass change.",
   inputSchema: {
     type: "object",
     properties: {
       id: { type: "string", description: "Label to change. Omit to create a new one." },
       name: { type: "string", maxLength: MAX_NAME, description: "Shown on the tag, e.g. Shared." },
       color: { type: "string", enum: COLORS },
-      words: {
-        type: "array",
-        items: { type: "string" },
-        description: "Replaces the whole list. Letters matter; digits and symbols only separate.",
-      },
-      highlight: {
-        type: "boolean",
-        description:
-          "true makes the whole console page stand out (corners, header color and so on) for accounts with this label. false shows only the small tag.",
-      },
+      highlightStyles: HIGHLIGHT_STYLES,
     },
   },
-  async execute({ id, name, color, words, highlight }) {
+  async execute({ id, name, color, highlightStyles }) {
     const change: Partial<Group> = {
       ...(name !== undefined && { name: text("name", name, MAX_NAME) }),
       ...(color !== undefined && { color: oneOf("color", color, COLORS) }),
-      ...(highlight !== undefined && { highlight: flag("highlight", highlight) }),
+      ...(highlightStyles !== undefined && { marks: markList(highlightStyles) }),
     };
-    if (words !== undefined) {
-      const parsed = parseWords(list("words", words).join(" "));
-      if (parsed.join(", ").length > MAX_WORDS)
-        throw new Error(`words must be at most ${MAX_WORDS} characters in total.`);
-      change.words = parsed;
-    }
     if (id === undefined && change.name === undefined)
       throw new Error("name is required to create a label.");
     let saved: Group | undefined;
@@ -159,7 +159,7 @@ const saveLabel: Tool = {
     });
     const { accounts } = await describe();
     return {
-      saved,
+      saved: saved && describeLabel(saved),
       accountsWithThisLabel: accounts
         .filter(({ labelId }) => labelId === saved?.id)
         .map(({ accountId, name: accountName }) => ({ accountId, name: accountName })),
@@ -170,7 +170,7 @@ const saveLabel: Tool = {
 const deleteLabel: Tool = {
   name: "delete_label",
   description:
-    "Delete a label. Accounts set to it by hand go back to automatic. Deleting a highlighted label removes the production warning from its accounts, so confirm with the user first.",
+    "Delete a label. Accounts set to it by hand go back to automatic, which may leave them without a label. Deleting a label with highlight styles removes the warning from its accounts, so confirm with the user first.",
   inputSchema: {
     type: "object",
     properties: { id: { type: "string" } },
@@ -184,10 +184,13 @@ const deleteLabel: Tool = {
   },
 };
 
+/** アカウントの見た目を、区分に従う形へ戻す値 */
+const FOLLOW = "label";
+
 const setAccounts: Tool = {
   name: "set_accounts",
   description:
-    "Set the label or the usual region of AWS accounts by hand. Prefer adding words to a label with save_label when several accounts share a naming pattern. The console shows a notice when the user is in a region other than the usual one.",
+    "Set the label, the look or the usual region of AWS accounts by hand. Prefer changing the label with save_label when all of its accounts should look the same. An account's own look applies only while it has a label. The console shows a notice when the user is in a region other than the usual one.",
   inputSchema: {
     type: "object",
     properties: {
@@ -198,6 +201,15 @@ const setAccounts: Tool = {
           properties: {
             accountId: { type: "string", pattern: "^\\d{12}$" },
             labelId: { type: "string", description: "A label id, or auto to decide by name." },
+            color: {
+              type: "string",
+              enum: [...COLORS, FOLLOW],
+              description: "A color for this account only, or label to follow its label.",
+            },
+            highlightStyles: {
+              anyOf: [HIGHLIGHT_STYLES, { type: "string", enum: [FOLLOW] }],
+              description: "Highlight styles for this account only, or label to follow its label.",
+            },
             usualRegion: {
               type: "string",
               description:
@@ -219,11 +231,11 @@ const setAccounts: Tool = {
     );
     // 途中で止まって半分だけ変わらないよう、全部を確かめてから書く
     const changes = list("accounts", input["accounts"]).map((entry): OverrideChange => {
-      const { accountId, labelId, usualRegion } = (entry ?? {}) as Input;
+      const { accountId, labelId, usualRegion, color, highlightStyles } = (entry ?? {}) as Input;
       const known = accounts.find((account) => account.accountId === accountId);
       if (!known)
         throw new Error(
-          `Account ${JSON.stringify(accountId)} has not been opened yet. Use an accountId from get_settings.`,
+          `Account ${JSON.stringify(accountId)} is not known yet. Use an accountId from get_settings.`,
         );
       const label =
         labelId === undefined || labelId === "auto"
@@ -244,6 +256,12 @@ const setAccounts: Tool = {
       const change: OverrideChange = { accountId: known.accountId };
       if (labelId !== undefined) change.group = label;
       if (usualRegion !== undefined) change.region = region;
+      const own: LookChange = {};
+      if (color !== undefined)
+        own.color = color === FOLLOW ? undefined : oneOf("color", color, COLORS);
+      if (highlightStyles !== undefined)
+        own.marks = highlightStyles === FOLLOW ? undefined : markList(highlightStyles);
+      if (Object.keys(own).length > 0) change.look = own;
       return change;
     });
     await saveOverrides(changes);
@@ -257,34 +275,21 @@ const setAccounts: Tool = {
 const setAppearance: Tool = {
   name: "set_appearance",
   description:
-    "Change how the extension looks for every account: the language, where the tag sits, and how highlighted labels mark the page. Only the fields you pass change.",
+    "Change how the extension looks for every account: the language and where the tag sits. Colors and highlight styles belong to labels (save_label) and accounts (set_accounts). Only the fields you pass change.",
   inputSchema: {
     type: "object",
     properties: {
       language: { type: "string", enum: LANGUAGE_CODES },
       tagPosition: { type: "string", enum: POSITIONS },
-      highlightStyles: {
-        type: "array",
-        items: { type: "string", enum: MARKS },
-        description:
-          "The full set to use. corners: bold corners. glow: glowing edge. header: tinted header. watermark: large faint label name. Empty keeps only the tag.",
-      },
     },
   },
-  async execute({ language, tagPosition, highlightStyles }) {
+  async execute({ language, tagPosition }) {
     const nextLanguage =
       language === undefined ? null : oneOf("language", language, LANGUAGE_CODES);
     const position =
       tagPosition === undefined ? null : oneOf("tagPosition", tagPosition, POSITIONS);
-    const marks =
-      highlightStyles === undefined
-        ? null
-        : list("highlightStyles", highlightStyles).map((mark) =>
-            oneOf("highlightStyles", mark, MARKS),
-          );
     if (nextLanguage) await saveLanguage(nextLanguage);
     if (position) await savePosition(position);
-    if (marks) await Promise.all(MARKS.map((mark) => saveMark(mark, marks.includes(mark))));
     const { accounts: _accounts, labels: _labels, ...appearance } = await describe();
     return appearance;
   },

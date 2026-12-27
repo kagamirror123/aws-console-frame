@@ -1,10 +1,9 @@
 import { expect, test } from "vitest";
-import { classify, defaultGroups, newGroup, parseWords, type Group } from "./groups";
+import { classify, defaultGroups, likelyProduction, newGroup, type Group } from "./groups";
 
 const groups = defaultGroups("en");
 const idOf = (name: string | null, alias: string | null = null, among: readonly Group[] = groups) =>
   classify(name, alias, among)?.group.id ?? null;
-const add = (...words: string[]): Group[] => [...groups, { ...newGroup(groups), id: "x", words }];
 
 test.each([
   ["shop-prod", "prod"],
@@ -53,31 +52,52 @@ test("名前に手がかりが無いときだけ、エイリアスで決める",
   expect(idOf(null, null)).toBeNull();
 });
 
-test("足した語で決まる", () => {
-  expect(idOf("shop-billing", null, add("billing"))).toBe("x");
-  expect(idOf("MyDevOpsTools", null, add("DevOps"))).toBe("x");
-  expect(idOf("shop-qa2", null, add("QA"))).toBe("x");
-  expect(idOf("shop-billing-prod", null, add("billing"))).toBeNull();
-});
-
-test("長い語が、その中に含まれる短い語より優先される", () => {
-  expect(idOf("shop-non-prod", null, add("non-prod"))).toBe("x");
-  expect(idOf("shop-pre-prod", null, add("pre-prod"))).toBe("x");
-  expect(idOf("shop-nonprod", null, add("nonprod"))).toBe("x");
-  expect(idOf("shop-prod", null, add("non-prod"))).toBe("prod");
-});
-
-test("同じ語が2つの区分にあれば決めず、区分が無ければ何も決めない", () => {
-  expect(idOf("shop-prod", null, add("prod"))).toBeNull();
+test("語は最初の3区分の id に付き、名前を変えても続き、区分を消せば効かない", () => {
+  const [prod, stg] = groups as [Group, Group];
+  expect(idOf("shop-prod", null, [{ ...prod, name: "お客様環境" }])).toBe("prod");
+  expect(idOf("shop-dev", null, [prod, stg])).toBeNull();
   expect(idOf("shop-prod", null, [])).toBeNull();
+  // 足した区分は、名前が語と同じでも、自動では入らない
+  expect(idOf("shop-qa", null, [...groups, { ...newGroup(groups), name: "qa" }])).toBeNull();
 });
 
-test("語は空白と読点で区切り、重なりと空を除く", () => {
-  expect(parseWords(" prod, prd、prod　 qa ")).toEqual(["prod", "prd", "qa"]);
-  expect(parseWords("  ")).toEqual([]);
+const likely = (...labels: string[]) => {
+  const accounts = labels.map((label) => ({
+    accountId: label,
+    label,
+    group: classify(label, null, groups)?.group ?? null,
+  }));
+  return [...likelyProduction(accounts)];
+};
+
+test("同じ名前に -dev や -stg を足したものがあれば、本番らしいとみなす", () => {
+  expect(likely("shop-pay", "shop-pay-dev", "shop-mail", "shop-mail-stg")).toEqual([
+    "shop-pay",
+    "shop-mail",
+  ]);
+  expect(likely("SHOP", "shop-dev2", "shop_data", "shop-data-sandbox")).toEqual([
+    "SHOP",
+    "shop_data",
+  ]);
+  expect(likely("ShopPay", "shop-pay-dev")).toEqual(["ShopPay"]);
+});
+
+test("本番らしいとは限らないものは、候補にしない", () => {
+  expect(likely("shop-billing", "shop-dev")).toEqual([]);
+  // 決まっているもの、名前が本番でないと言っているもの、番号だけが違うもの
+  expect(likely("shop-prod", "shop-prod-dev", "shop-dev")).toEqual([]);
+  expect(likely("shop-nonprod", "shop-nonprod-dev")).toEqual([]);
+  expect(likely("shop1", "shop2-dev")).toEqual([]);
+  const [, , dev] = groups;
+  expect(
+    likelyProduction([
+      { accountId: "1", label: "shop", group: dev ?? null },
+      { accountId: "2", label: "shop-dev", group: dev ?? null },
+    ]),
+  ).toEqual(new Set());
 });
 
 test("足した区分には、まだ使っていない色を選ぶ", () => {
   expect(newGroup(groups).color).toBe("yellow");
-  expect(newGroup([])).toMatchObject({ color: "red", highlight: false, words: [] });
+  expect(newGroup([])).toMatchObject({ color: "red", marks: [] });
 });

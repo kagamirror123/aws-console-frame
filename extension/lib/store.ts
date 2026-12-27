@@ -10,7 +10,7 @@ import { defaultGroups, type Group } from "./groups";
 import { LANGUAGES, type Language } from "./i18n";
 import { MARKS, type Mark } from "./marks";
 import { addHour, type Region, type RegionVisit, type RegionVisits } from "./region";
-import type { Memory, Override } from "./view";
+import type { AccountLook, KnownAccount, Memory, Override } from "./view";
 
 /** 札の位置。top-center は、ヘッダーの下の縁から吊るす */
 export const POSITIONS = [
@@ -26,7 +26,6 @@ export type Position = (typeof POSITIONS)[number];
 export interface Look {
   language: Language;
   position: Position;
-  marks: readonly Mark[];
   groups: readonly Group[];
 }
 
@@ -37,11 +36,13 @@ export interface AccountSettings extends Look {
 const LANGUAGE = "language";
 const POSITION = "position";
 const GROUPS = "groups";
-const markKey = (mark: Mark) => `mark:${mark}`;
-const LOOK_KEYS = [LANGUAGE, POSITION, GROUPS, ...MARKS.map(markKey)];
-const DEFAULT_MARKS: ReadonlySet<Mark> = new Set(["corners", "header"]);
+/** 1.0.0 は、印の見せ方を区分ごとではなく全体で1組だけ持っていた。読むだけで、もう書かない */
+const oldMarkKey = (mark: Mark) => `mark:${mark}`;
+const OLD_MARK_KEYS = MARKS.map(oldMarkKey);
+const LOOK_KEYS = [LANGUAGE, POSITION, GROUPS, ...OLD_MARK_KEYS];
 const groupKey = (accountId: string) => `group:${accountId}`;
 const regionKey = (accountId: string) => `region:${accountId}`;
+const lookKey = (accountId: string) => `look:${accountId}`;
 const nameKey = (accountId: string) => `name:${accountId}`;
 const aliasKey = (accountId: string) => `alias:${accountId}`;
 const visitKey = (accountId: string, code: string) => `visit:${accountId}:${code}`;
@@ -57,27 +58,42 @@ const parseLanguage = (raw: unknown): Language =>
 const defaultName = (id: unknown, language: Language) =>
   defaultGroups(language).find((group) => group.id === id)?.name;
 
-function parseGroup(raw: unknown, language: Language): Group | undefined {
+const parseMarks = (raw: readonly unknown[]): Mark[] => MARKS.filter((mark) => raw.includes(mark));
+
+/** 1.0.0 の設定で目立たせていた区分に、付いていた印 */
+const parseOldMarks = (sync: Record<string, unknown>): Mark[] =>
+  MARKS.filter((mark) => {
+    const chosen = sync[oldMarkKey(mark)];
+    return typeof chosen === "boolean" ? chosen : mark === "corners" || mark === "header";
+  });
+
+function parseGroup(
+  raw: unknown,
+  language: Language,
+  oldMarks: readonly Mark[],
+): Group | undefined {
   if (!isRecord(raw)) return undefined;
-  const { id, highlight, words } = raw;
+  const { id, highlight } = raw;
   const name = raw["name"] ?? defaultName(id, language);
   const color = COLORS.find((value) => value === raw["color"]);
+  // 1.0.0 の区分は、目立たせるかどうかだけを持つ
+  const old = typeof highlight === "boolean" ? (highlight ? oldMarks : []) : undefined;
+  const marks = Array.isArray(raw["marks"]) ? parseMarks(raw["marks"]) : old;
   return typeof id === "string" &&
     typeof name === "string" &&
     color !== undefined &&
-    typeof highlight === "boolean" &&
-    Array.isArray(words)
-    ? { id, name, color, highlight, words: words.filter((word) => typeof word === "string") }
+    marks !== undefined
+    ? { id, name, color, marks }
     : undefined;
 }
 
 /** 1つでも読めなければ、最初の一覧に戻す。読めない区分だけを除くと、本番が黙って消えることがある */
-function parseGroups(raw: unknown, language: Language): Group[] {
-  if (!Array.isArray(raw)) return defaultGroups(language);
-  const groups = raw
-    .map((group) => parseGroup(group, language))
-    .filter((group) => group !== undefined);
-  return groups.length === raw.length ? groups : defaultGroups(language);
+function parseGroups(raw: unknown, language: Language, oldMarks: readonly Mark[]): Group[] {
+  const groups = Array.isArray(raw)
+    ? raw.map((group) => parseGroup(group, language, oldMarks))
+    : [undefined];
+  if (groups.every((group) => group !== undefined)) return groups;
+  return defaultGroups(language, oldMarks);
 }
 
 export function parseLook(sync: Record<string, unknown>): Look {
@@ -85,12 +101,18 @@ export function parseLook(sync: Record<string, unknown>): Look {
   return {
     language,
     position: POSITIONS.find((position) => position === sync[POSITION]) ?? "bottom-right",
-    marks: MARKS.filter((mark) => {
-      const chosen = sync[markKey(mark)];
-      return typeof chosen === "boolean" ? chosen : DEFAULT_MARKS.has(mark);
-    }),
-    groups: parseGroups(sync[GROUPS], language),
+    groups: parseGroups(sync[GROUPS], language, parseOldMarks(sync)),
   };
+}
+
+function parseAccountLook(raw: unknown): AccountLook | undefined {
+  if (!isRecord(raw)) return undefined;
+  const color = COLORS.find((value) => value === raw["color"]);
+  const look: AccountLook = {
+    ...(color && { color }),
+    ...(Array.isArray(raw["marks"]) && { marks: parseMarks(raw["marks"]) }),
+  };
+  return Object.keys(look).length > 0 ? look : undefined;
 }
 
 function parseRegion(raw: unknown): Region | "off" | undefined {
@@ -103,7 +125,12 @@ function parseRegion(raw: unknown): Region | "off" | undefined {
 export function parseOverride(sync: Record<string, unknown>, accountId: string): Override {
   const group = sync[groupKey(accountId)];
   const region = parseRegion(sync[regionKey(accountId)]);
-  return { ...(typeof group === "string" && { group }), ...(region && { region }) };
+  const look = parseAccountLook(sync[lookKey(accountId)]);
+  return {
+    ...(typeof group === "string" && { group }),
+    ...(region && { region }),
+    ...(look && { look }),
+  };
 }
 
 function parseVisit(raw: unknown): RegionVisit | undefined {
@@ -136,19 +163,20 @@ export async function savePosition(position: Position): Promise<void> {
   await browser.storage.sync.set({ [POSITION]: position });
 }
 
-export async function saveMark(mark: Mark, chosen: boolean): Promise<void> {
-  await browser.storage.sync.set({ [markKey(mark)]: chosen });
-}
-
 /** 名前を変えていない最初の区分は、名前を null にして保存する */
 const packGroups = (groups: readonly Group[], language: Language) =>
-  groups.map(({ id, name, color, highlight, words }) => ({
+  groups.map(({ id, name, color, marks }) => ({
     id,
     name: name === defaultName(id, language) ? null : name,
     color,
-    highlight,
-    words,
+    marks,
   }));
+
+/** 新しい形で書いたあとは、1.0.0 の印の見せ方は要らない */
+async function writeGroups(groups: readonly Group[], language: Language): Promise<void> {
+  await browser.storage.sync.set({ [GROUPS]: packGroups(groups, language) });
+  await browser.storage.sync.remove(OLD_MARK_KEYS);
+}
 
 /**
  * 今の一覧を読んでから書き換える。名前の欄から離れると同時に色を押したときや、
@@ -156,8 +184,8 @@ const packGroups = (groups: readonly Group[], language: Language) =>
  */
 export async function updateGroups(change: (groups: Group[]) => Group[]): Promise<void> {
   await navigator.locks.request(GROUPS, async () => {
-    const { language, groups } = parseLook(await browser.storage.sync.get([GROUPS, LANGUAGE]));
-    await browser.storage.sync.set({ [GROUPS]: packGroups(change([...groups]), language) });
+    const { language, groups } = parseLook(await browser.storage.sync.get(LOOK_KEYS));
+    await writeGroups(change([...groups]), language);
   });
 }
 
@@ -169,8 +197,10 @@ export async function removeGroup(id: string): Promise<void> {
   await navigator.locks.request(GROUPS, async () => {
     const sync = await browser.storage.sync.get(null);
     const { language, groups } = parseLook(sync);
-    const rest = groups.filter((group) => group.id !== id);
-    await browser.storage.sync.set({ [GROUPS]: packGroups(rest, language) });
+    await writeGroups(
+      groups.filter((group) => group.id !== id),
+      language,
+    );
     const overrides = Object.keys(sync).filter(
       (key) => key.startsWith(groupKey("")) && sync[key] === id,
     );
@@ -179,7 +209,9 @@ export async function removeGroup(id: string): Promise<void> {
 }
 
 export async function resetGroups(): Promise<void> {
-  await navigator.locks.request(GROUPS, () => browser.storage.sync.remove(GROUPS));
+  await navigator.locks.request(GROUPS, () =>
+    browser.storage.sync.remove([GROUPS, ...OLD_MARK_KEYS]),
+  );
 }
 
 export async function loadSettings(accountId: string): Promise<AccountSettings> {
@@ -187,34 +219,58 @@ export async function loadSettings(accountId: string): Promise<AccountSettings> 
     ...LOOK_KEYS,
     groupKey(accountId),
     regionKey(accountId),
+    lookKey(accountId),
   ]);
   return { ...parseLook(sync), override: parseOverride(sync, accountId) };
 }
 
-/** 書いた項目だけを変える。undefined は「自動に戻す」 */
+/** アカウントだけの見た目の変更。書いた項目だけを変え、undefined は「区分に従う」 */
+export interface LookChange {
+  color?: AccountLook["color"] | undefined;
+  marks?: AccountLook["marks"] | undefined;
+}
+
+/** 書いた項目だけを変える。undefined は「自動に戻す」（見た目では「区分と同じ」） */
 export interface OverrideChange {
   accountId: string;
   group?: Override["group"] | undefined;
   region?: Override["region"] | undefined;
+  look?: LookChange | undefined;
 }
 
 /** 同期の書き込みは1分あたりの回数に上限があるので、何件でも1回にまとめる */
 export async function saveOverrides(changes: readonly OverrideChange[]): Promise<void> {
-  const values = new Map<string, unknown>();
-  for (const change of changes) {
-    if ("group" in change) values.set(groupKey(change.accountId), change.group);
-    if ("region" in change) values.set(regionKey(change.accountId), change.region);
-  }
-  const chosen = [...values].filter(([, value]) => value !== undefined);
-  const automatic = [...values].filter(([, value]) => value === undefined).map(([key]) => key);
-  if (chosen.length > 0) await browser.storage.sync.set(Object.fromEntries(chosen));
-  if (automatic.length > 0) await browser.storage.sync.remove(automatic);
+  const write = async () => {
+    const values = new Map<string, unknown>();
+    const past = await browser.storage.sync.get(changes.map(({ accountId }) => lookKey(accountId)));
+    for (const change of changes) {
+      const { accountId, look } = change;
+      if ("group" in change) values.set(groupKey(accountId), change.group);
+      if ("region" in change) values.set(regionKey(accountId), change.region);
+      if ("look" in change) {
+        const key = lookKey(accountId);
+        const before = parseAccountLook(values.has(key) ? values.get(key) : past[key]);
+        // 「区分に従う」にした項目は落とす。1つも残らなければ、項目ごと消える
+        values.set(key, look && parseAccountLook({ ...before, ...look }));
+      }
+    }
+    const chosen = [...values].filter(([, value]) => value !== undefined);
+    const automatic = [...values].filter(([, value]) => value === undefined).map(([key]) => key);
+    if (chosen.length > 0) await browser.storage.sync.set(Object.fromEntries(chosen));
+    if (automatic.length > 0) await browser.storage.sync.remove(automatic);
+  };
+  // 色と見せ方は1項目にあるので、読んでから書くあいだに割り込ませない。
+  // 札からの付け替えは見た目に触らない。ページと共有するロックは、握られると保存が止まるので使わない
+  if (changes.some((change) => "look" in change)) await navigator.locks.request("look", write);
+  else await write();
 }
 
 export const saveGroup = (accountId: string, group: Override["group"]) =>
   saveOverrides([{ accountId, group }]);
 export const saveRegion = (accountId: string, region: Override["region"]) =>
   saveOverrides([{ accountId, region }]);
+export const saveAccountLook = (accountId: string, look: LookChange | undefined) =>
+  saveOverrides([{ accountId, look }]);
 
 export async function loadMemory(accountId: string): Promise<Memory> {
   return parseMemory(await browser.storage.local.get(null), accountId);
@@ -242,21 +298,20 @@ export function watchStorage(callback: () => void): () => void {
   return () => browser.storage.onChanged.removeListener(callback);
 }
 
-export interface KnownAccount {
-  accountId: string;
-  memory: Memory;
-  override: Override;
+/** 設定画面に出すもの全部 */
+export interface Saved {
+  look: Look;
+  accounts: KnownAccount[];
 }
 
-/** 設定画面に出すもの全部 */
-export async function loadAll(): Promise<{ look: Look; accounts: KnownAccount[] }> {
+export async function loadAll(): Promise<Saved> {
   const [local, sync] = await Promise.all([
     browser.storage.local.get(null),
     browser.storage.sync.get(null),
   ]);
   const ids = new Set(
     [...Object.keys(local), ...Object.keys(sync)]
-      .map((key) => key.match(/^(?:name|alias|visit|group|region):(\d{12})/)?.[1])
+      .map((key) => key.match(/^(?:name|alias|visit|group|region|look):(\d{12})/)?.[1])
       .filter((id) => id !== undefined),
   );
   const accounts = [...ids].map((accountId) => ({

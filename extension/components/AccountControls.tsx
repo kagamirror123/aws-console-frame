@@ -1,5 +1,6 @@
-// 区分といつものリージョンの付け替え。札から開く画面で使う
-import { useId, type ReactNode } from "react";
+// 区分といつものリージョンの付け替え。札から開く画面と、設定画面のアカウントの欄で使う
+import { useId, type CSSProperties, type ReactNode } from "react";
+import { groupColor } from "@/lib/colors";
 import type { Group, Verdict } from "@/lib/groups";
 import { t } from "@/lib/i18n";
 import type { Region } from "@/lib/region";
@@ -9,14 +10,21 @@ interface ChoiceProps {
   name: string;
   checked: boolean;
   onSelect: () => void;
+  /** 区分の選択肢には、その色の点を添える */
+  group?: Group;
   children: ReactNode;
 }
 
-function Choice({ name, checked, onSelect, children }: ChoiceProps) {
+export function Choice({ name, checked, onSelect, group, children }: ChoiceProps) {
   return (
     <label className="choice">
       <input type="radio" name={name} checked={checked} onChange={onSelect} />
-      <span>{children}</span>
+      <span
+        className={group && "dotted"}
+        style={group && ({ "--group": groupColor(group) } as CSSProperties)}
+      >
+        {children}
+      </span>
     </label>
   );
 }
@@ -70,6 +78,7 @@ export function AccountControls(props: AccountControlsProps) {
               name={`${id}group`}
               checked={chosen === group}
               onSelect={() => onGroup(group.id)}
+              group={group}
             >
               {group.name}
             </Choice>

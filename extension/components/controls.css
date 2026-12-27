@@ -77,3 +77,15 @@ legend {
     outline-offset: 1px;
   }
 }
+
+.dotted::before {
+  content: "";
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--group);
+  forced-color-adjust: none;
+  vertical-align: 1px;
+}

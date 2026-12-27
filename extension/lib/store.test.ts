@@ -44,20 +44,47 @@ test("覚えたことが壊れていても、読める部分は残す", () => {
 
 test("見た目は、選んでいない項目と壊れた項目だけを既定にする", () => {
   expect(parseLook({ language: "fr" }).language).toBe("en");
+  expect(parseLook({ position: "center" }).position).toBe("bottom-right");
   expect(parseLook({})).toEqual({
     language: "en",
     position: "bottom-right",
-    marks: ["corners", "header"],
     groups: defaultGroups("en"),
   });
+});
+
+test("アカウントだけの見た目は、変えた項目だけを持ち、読めない項目は区分に従う", () => {
+  const read = (look: unknown) => parseOverride({ [`look:${ID}`]: look }, ID);
+  expect(read({ color: "pink" })).toEqual({ look: { color: "pink" } });
+  expect(read({ marks: [] })).toEqual({ look: { marks: [] } });
+  expect(read({ color: "gold", marks: ["glow", "frame"] })).toEqual({ look: { marks: ["glow"] } });
+  for (const broken of [{}, { color: 3 }, "pink", null]) expect(read(broken)).toEqual({});
+});
+
+test("1.0.0 の区分は、目立たせていたものに当時の見せ方を引き継ぎ、足した語は捨てる", () => {
+  const groups = [
+    { id: "prod", name: null, color: "violet", highlight: true, words: ["prod", "live"] },
+    { id: "a1", name: "請求", color: "blue", highlight: false, words: ["billing"] },
+  ];
+  const marksOf = (sync: Record<string, unknown>) =>
+    parseLook(sync).groups.map(({ marks }) => marks);
+  expect(parseLook({ language: "ja", groups }).groups).toEqual([
+    { id: "prod", name: "本番", color: "violet", marks: ["corners", "header"] },
+    { id: "a1", name: "請求", color: "blue", marks: [] },
+  ]);
   expect(
-    parseLook({
-      position: "center",
-      "mark:corners": false,
-      "mark:glow": true,
-      "mark:header": "on",
-    }),
-  ).toMatchObject({ position: "bottom-right", marks: ["glow", "header"] });
+    marksOf({ groups, "mark:corners": false, "mark:glow": true, "mark:header": "on" }),
+  ).toEqual([["glow", "header"], []]);
+  // 区分には触れず、見せ方だけを選んでいた人
+  expect(marksOf({ "mark:corners": false, "mark:watermark": true })).toEqual([
+    ["header", "watermark"],
+    [],
+    [],
+  ]);
+  // 新しい形で保存したあとは、残っている古い見せ方を見ない
+  expect(marksOf({ groups: defaultGroups("en"), "mark:corners": false })[0]).toEqual([
+    "corners",
+    "header",
+  ]);
 });
 
 test("名前を変えていない最初の区分だけ、言語に合わせた名前になる", () => {
@@ -80,14 +107,13 @@ test("区分の一覧は、1つでも読めなければ最初に戻し、本番�
     id: "a1",
     name: "請求",
     color: "blue",
-    highlight: false,
-    words: ["billing"],
+    marks: ["glow"],
   };
   const read = (groups: unknown) => parseLook({ groups }).groups;
   expect(read([billing])).toEqual([billing]);
   expect(read([])).toEqual([]);
-  expect(read([{ ...billing, words: ["billing", 3] }])).toEqual([billing]);
-  for (const broken of [{ color: "gold" }, { name: null }, { highlight: "yes" }, { words: "a" }])
+  expect(read([{ ...billing, marks: ["glow", "frame", 3] }])).toEqual([billing]);
+  for (const broken of [{ color: "gold" }, { name: null }, { marks: "glow" }, { marks: undefined }])
     expect(read([billing, { ...billing, ...broken }])).toEqual(defaultGroups("en"));
   expect(read({ prod: billing })).toEqual(defaultGroups("en"));
 });

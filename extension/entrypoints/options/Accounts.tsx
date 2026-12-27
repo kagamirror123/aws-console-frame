@@ -1,122 +1,139 @@
-// アカウントの一覧。1アカウント1行で、区分といつものリージョンを付け替える
-import type { CSSProperties } from "react";
-import { groupColor } from "@/lib/colors";
+// 区分の中のアカウントの行。押すと、すぐ下に設定が開く
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { AccountControls, Choice } from "@/components/AccountControls";
 import type { Group } from "@/lib/groups";
 import { t } from "@/lib/i18n";
-import { saveGroup, saveRegion, type KnownAccount } from "@/lib/store";
-import { regionChoices, resolveView, type View } from "@/lib/view";
+import type { Region } from "@/lib/region";
+import { saveAccountLook, saveGroup, saveRegion, type Position } from "@/lib/store";
+import { regionChoices, type Row } from "@/lib/view";
+import { LookPicker, Stage, Thumb } from "./Look";
 
-/** 選択欄の名前は、行と列の見出しをつなげて作る。同じ名前のアカウントも番号で聞き分けられる */
-const GROUP_HEADING = "heading-group";
-const REGION_HEADING = "heading-region";
-
-interface Row extends KnownAccount {
-  view: View;
+/** 一覧のどの行にも同じように渡すもの */
+export interface Shared {
+  groups: readonly Group[];
+  position: Position;
+  /** どれかのアカウントで使っているリージョン */
+  regions: readonly Region[];
+  /** 設定を開いているもの。1つだけ */
+  open: string | null;
+  onOpen: (key: string | null) => void;
+  /** 区分を替えて行が別の所へ移ったアカウント。移った先で、キー操作の続きができるようにする */
+  moved: RefObject<string | null>;
 }
 
-function AccountRow({ row, groups }: { row: Row; groups: readonly Group[] }) {
+const isSame = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((value) => b.includes(value));
+
+function AccountPanel({ row, group, shared }: { row: Row; group: Group; shared: Shared }) {
   const { accountId, memory, override, view } = row;
-  const regions = regionChoices(null, memory, override);
-  const { region } = override;
-  const number = `${accountId}-number`;
+  const { groups, regions, position, moved, onOpen } = shared;
+  const [own, setOwn] = useState(override.look !== undefined);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (moved.current !== accountId) return;
+    moved.current = null;
+    // 見本の中にも選ぶ欄（札の位置）があるので、区分の欄を名指しする
+    panel.current?.querySelector<HTMLInputElement>(".choices input:checked")?.focus();
+  }, [accountId, moved]);
+
   return (
-    <tr>
-      <th scope="row" id={accountId} style={{ "--group": groupColor(view.group) } as CSSProperties}>
-        {view.label}
-      </th>
-      <td id={number} className="account-number">
-        {view.label !== accountId && accountId}
-      </td>
-      <td>
-        <select
-          aria-labelledby={`${accountId} ${number} ${GROUP_HEADING}`}
-          value={groups.find(({ id }) => id === override.group)?.id ?? "auto"}
-          onChange={({ target }) =>
-            void saveGroup(accountId, target.value === "auto" ? undefined : target.value)
-          }
-        >
-          <option value="auto">{t("autoWith", view.auto?.group.name ?? t("noGroup"))}</option>
-          {groups.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td>
-        <select
-          aria-labelledby={`${accountId} ${number} ${REGION_HEADING}`}
-          value={region === "off" ? region : (region?.code ?? "auto")}
-          onChange={({ target }) =>
-            void saveRegion(
-              accountId,
-              target.value === "off" ? "off" : regions.find(({ code }) => code === target.value),
-            )
-          }
-        >
-          <option value="auto">{t("autoWith", view.autoRegion?.name ?? t("learning"))}</option>
-          {regions.map(({ code, name }) => (
-            <option key={code} value={code}>
-              {name}
-            </option>
-          ))}
-          <option value="off">{t("off")}</option>
-        </select>
-      </td>
-    </tr>
+    <div className="panel" ref={panel} role="group" aria-label={view.label}>
+      <Stage look={view} group={group} label={view.label} position={position} />
+      <div className="fields">
+        <AccountControls
+          auto={view.auto}
+          alias={view.alias}
+          groups={groups}
+          autoRegion={view.autoRegion}
+          regions={regionChoices(null, memory, override, regions)}
+          override={override}
+          onGroup={(next) => {
+            moved.current = accountId;
+            // 決まらない名前を自動に戻すと、この行は「まだ分けていない」表へ移る
+            if (next === undefined && view.auto === null) onOpen(null);
+            void saveGroup(accountId, next);
+          }}
+          onRegion={(next) => void saveRegion(accountId, next)}
+        />
+        <fieldset>
+          <legend>{t("look")}</legend>
+          <div className="choices">
+            <Choice
+              name="own"
+              checked={!own}
+              onSelect={() => {
+                setOwn(false);
+                void saveAccountLook(accountId, undefined);
+              }}
+            >
+              {t("lookSame")}
+            </Choice>
+            <Choice name="own" checked={own} onSelect={() => setOwn(true)}>
+              {t("lookOwn")}
+            </Choice>
+          </div>
+        </fieldset>
+        {own && (
+          // 区分と同じものを選んだら、その項目は区分に従う形へ戻す
+          <LookPicker
+            label={view.label}
+            look={view}
+            group={group}
+            onColor={(color) =>
+              void saveAccountLook(accountId, { color: color === group.color ? undefined : color })
+            }
+            onMarks={(change) => {
+              const marks = change(view.marks);
+              void saveAccountLook(accountId, {
+                marks: isSame(marks, group.marks) ? undefined : marks,
+              });
+            }}
+          />
+        )}
+      </div>
+    </div>
   );
 }
 
-/**
- * 付け替えの要る、自動では区分の決まらないものを先に並べる。
- * 付け替えたとたんに行が動かないよう、順番は付け替えに左右させない
- */
-function toRows(accounts: KnownAccount[], groups: readonly Group[]): Row[] {
-  const needsChoice = ({ view }: Row) => Number(view.auto === null);
-  return accounts
-    .map((account) => ({
-      ...account,
-      view: resolveView(account.accountId, null, account.memory, account.override, groups),
-    }))
-    .toSorted(
-      (a, b) => needsChoice(b) - needsChoice(a) || a.view.label.localeCompare(b.view.label),
-    );
-}
-
-export interface AccountsProps {
-  accounts: KnownAccount[];
-  groups: readonly Group[];
-}
-
-export function Accounts({ accounts, groups }: AccountsProps) {
-  const rows = toRows(accounts, groups);
+export function AccountRow({ row, group, shared }: { row: Row; group: Group; shared: Shared }) {
+  const { accountId, override, view } = row;
+  const key = `account:${accountId}`;
+  const isOpen = shared.open === key;
+  const item = useRef<HTMLLIElement>(null);
+  // 上で開いていた設定が閉じると行がずれるので、押した行を画面の中に戻す
+  useEffect(() => {
+    if (isOpen) item.current?.scrollIntoView({ block: "nearest" });
+  }, [isOpen]);
+  const { region } = override;
+  const isOwn = view.color !== group.color || !isSame(view.marks, group.marks);
   return (
-    <section>
-      <h2>{t("optionsAccounts")}</h2>
-      {rows.some(({ view }) => view.group === null) && <p>{t("optionsUnknownHint")}</p>}
-      {rows.length === 0 ? (
-        <p>{t("optionsAccountsEmpty")}</p>
-      ) : (
-        <table className="accounts">
-          <thead>
-            <tr>
-              <th scope="col">{t("accountName")}</th>
-              <th scope="col">{t("accountId")}</th>
-              <th scope="col" id={GROUP_HEADING}>
-                {t("group")}
-              </th>
-              <th scope="col" id={REGION_HEADING}>
-                {t("usualRegion")}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <AccountRow key={row.accountId} row={row} groups={groups} />
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+    <li ref={item}>
+      <button
+        type="button"
+        className="account"
+        aria-expanded={isOpen}
+        onClick={() => shared.onOpen(isOpen ? null : key)}
+      >
+        <span className="account-name">{view.label}</span>{" "}
+        <span className="account-number">{view.label !== accountId && accountId}</span>{" "}
+        <span className="differences">
+          {region && (
+            <span
+              className="region"
+              title={region === "off" ? t("off") : t("pinnedRegion", region.name)}
+            >
+              {region === "off" ? t("off") : region.name}
+            </span>
+          )}{" "}
+          {isOwn && (
+            <span title={t("custom")}>
+              <Thumb look={view} name={group.name} small />
+              <span className="sr-only">{t("custom")}</span>
+            </span>
+          )}
+        </span>
+      </button>
+      {isOpen && <AccountPanel row={row} group={group} shared={shared} />}
+    </li>
   );
 }

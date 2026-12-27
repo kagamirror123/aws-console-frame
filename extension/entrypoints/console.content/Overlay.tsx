@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { AccountControls } from "@/components/AccountControls";
 import { Marks } from "@/components/Marks";
 import { TagContent } from "@/components/Tag";
 import { groupColor } from "@/lib/colors";
@@ -7,7 +8,6 @@ import { t } from "@/lib/i18n";
 import type { Region } from "@/lib/region";
 import type { Look } from "@/lib/store";
 import type { Override, View } from "@/lib/view";
-import { AccountControls } from "./AccountControls";
 
 export interface OverlayProps extends Look {
   theme: "light" | "dark";
@@ -25,7 +25,6 @@ export function Overlay(props: OverlayProps) {
     language,
     view,
     position,
-    marks,
     groups,
     regions,
     override,
@@ -45,9 +44,9 @@ export function Overlay(props: OverlayProps) {
       className="root"
       lang={language}
       data-theme={theme}
-      style={{ "--group": groupColor(view.group) } as CSSProperties}
+      style={{ "--group": groupColor(view) } as CSSProperties}
     >
-      {view.group?.highlight && <Marks marks={marks} name={view.group.name} />}
+      <Marks marks={view.marks} name={view.group?.name ?? ""} />
       <button
         ref={tag}
         type="button"
@@ -62,7 +61,7 @@ export function Overlay(props: OverlayProps) {
           .filter(Boolean)
           .join(" ")}
         title={t("tagHint")}
-        data-highlight={view.group?.highlight}
+        data-highlight={view.marks.length > 0}
         data-position={position}
       >
         <TagContent group={view.group} label={view.label} mismatch={view.mismatch} />

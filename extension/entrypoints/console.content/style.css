@@ -1,7 +1,7 @@
 @import "../../components/tokens.css";
 @import "../../components/marks.css";
 @import "../../components/tag.css";
-@import "./controls.css";
+@import "../../components/controls.css";
 
 /* color-scheme は host に書いても、WXT の all: initial !important に負ける */
 .root {

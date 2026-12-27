@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { REGIONS } from "./fake-console";
+import { imported, PORTAL } from "./fake-portal";
 import { expect, only, test, usesOregon, type Harness } from "./harness";
 
 /** 本番の印。最初は四隅とヘッダーの色の2つ */
@@ -38,6 +39,14 @@ async function pixels(
   return Array.from({ length: data.length / 4 }, (_, i) => data.slice(i * 4, i * 4 + 3));
 }
 const isRed = ([r = 0, g = 0, b = 0]: number[]) => r > g + 20 && r > b + 20;
+
+/** 設定画面を開く。押した区分やアカウントの設定も開いておける */
+async function openOptions(console: Harness, ...open: RegExp[]): Promise<Page> {
+  const page = await console.context.newPage();
+  await page.goto(console.optionsUrl);
+  for (const name of open) await page.getByRole("button", { name }).click();
+  return page;
+}
 
 const hour = Math.floor(Date.now() / 3_600_000);
 
@@ -87,8 +96,7 @@ test("アカウントの情報が遅れて入っても、本番の印が出る",
 
 test("目立たせる区分は、確かめてから消す", async ({ console }) => {
   const page = await console.open();
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
+  const options = await openOptions(console, /^本番/);
   const remove = options.getByRole("button", { name: "本番 消す" });
   options.once("dialog", (dialog) => dialog.dismiss());
   await remove.click();
@@ -174,8 +182,7 @@ test("ヘッダーを染める色は、ヘッダーの高さに合い、文字�
 test("本番の見せ方を設定で切り替えると、開いている画面にも効く", async ({ console }) => {
   const page = await console.open();
   await expect(marks(page)).toHaveCount(2);
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
+  const options = await openOptions(console, /^本番/);
   const toggle = (name: string) => options.getByRole("checkbox", { name }).click();
 
   await toggle("縁の光");
@@ -198,8 +205,7 @@ test("環境の色を選ぶと、札・タブのアイコン・本番の印が�
 }) => {
   const page = await console.open();
   await expect.poll(() => favicon(page)).toContain("#f2394b");
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
+  const options = await openOptions(console, /^本番/);
   const prod = options.getByRole("group", { name: "本番 色" });
   await expect(prod.getByRole("radio", { name: "赤" })).toBeChecked();
   await prod.getByRole("radio", { name: "紫" }).click();
@@ -220,12 +226,13 @@ test("設定画面でいつものリージョンを変えて、自動に戻せ�
   await console.seed("local", usesOregon("shop-dev"));
   const page = await console.open({ accountName: "shop-dev", region: "ap-northeast-1" });
   await expect(tag(page)).toContainText("今は東京");
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
-  const region = options.getByRole("combobox", { name: /^shop-dev .*リージョン$/ });
-  await region.selectOption("東京");
+  const options = await openOptions(console, /^shop-dev /);
+  const region = options.getByRole("group", { name: "いつものリージョン" });
+  await region.getByRole("radio", { name: "東京" }).click({ force: true });
   await expect(tag(page)).toHaveText("開発 shop-dev");
-  await region.selectOption("自動（オレゴン）");
+  // 区分と違う所として、行にも出る
+  await expect(options.getByRole("button", { name: /^shop-dev / })).toContainText("東京");
+  await region.getByRole("radio", { name: "自動" }).click({ force: true });
   await expect(tag(page)).toContainText("今は東京。いつもはオレゴン");
 });
 
@@ -260,25 +267,37 @@ test("AWS が body の中身を入れ替えても、枠と札が残る", async (
 test("札の位置を設定で変えると、開いている画面にも効く", async ({ console }) => {
   const page = await console.open();
   await expect(tag(page)).toBeVisible();
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
+  const options = await openOptions(console, /^開発/);
   await options.getByRole("radio", { name: "左上" }).click({ force: true });
   await expect.poll(async () => (await tag(page).boundingBox())?.x).toBeLessThan(40);
   await expect.poll(async () => (await tag(page).boundingBox())?.y).toBeLessThan(120);
 });
 
 test("付け替えの画面と設定画面に、アクセシビリティの違反が無い", async ({ console }) => {
-  await console.seed("local", usesOregon("shop-prod"));
   const page = await console.open({ region: "ap-northeast-1" });
   await tag(page).click();
   const inConsole = await new AxeBuilder({ page }).include("aws-console-frame").analyze();
   expect(inConsole.violations).toEqual([]);
 
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
-  await expect(options.getByRole("rowheader", { name: "shop-prod" })).toBeVisible();
-  const inOptions = await new AxeBuilder({ page: options }).analyze();
-  expect(inOptions.violations).toEqual([]);
+  const options = await openOptions(console);
+  const check = async () => {
+    // 明るい表示と暗い表示では、文字の濃さの組み合わせが違う
+    for (const colorScheme of ["light", "dark"] as const) {
+      await options.emulateMedia({ colorScheme });
+      expect((await new AxeBuilder({ page: options }).analyze()).violations).toEqual([]);
+    }
+  };
+  // まだ取り込んでいないとき、分けている途中、区分の設定、アカウントの設定
+  await check();
+  await console.seed("local", { ...imported(), [`portal:${PORTAL}`]: `${PORTAL}/start/` });
+  await expect(options.getByRole("table")).toBeVisible();
+  await check();
+  await options.getByRole("button", { name: /^開発/ }).click();
+  await check();
+  await console.seed("sync", { "look:111122220013": { color: "pink" } });
+  await options.getByRole("button", { name: /^shop-dev / }).click();
+  await expect(options.getByRole("group", { name: "shop-dev 色" })).toBeVisible();
+  await check();
 });
 
 test("狭い画面でも、札が「次へ」に重ならない", async ({ console }) => {
@@ -336,6 +355,7 @@ test("壊れた値が同期で届いても、本番の枠と設定画面は出�
   await console.seed("sync", {
     position: { value: "top-left" },
     "mark:corners": "on",
+    "look:111122223333": { color: "gold" },
     groups: [{ id: "prod", color: "blue" }],
     "group:111122223333": 3,
     "region:111122223333": { code: "us-west-2", name: { ja: "オレゴン" } },
@@ -344,7 +364,7 @@ test("壊れた値が同期で届いても、本番の枠と設定画面は出�
   await expect(frame(page)).toBeVisible();
   await expect(tag(page)).toBeInViewport();
   await page.goto(console.optionsUrl);
-  await expect(page.getByRole("rowheader", { name: "shop-prod" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^shop-prod / })).toBeVisible();
 });
 
 test("同時に開いたタブが、互いの記録を消さない", async ({ console }) => {
@@ -428,7 +448,7 @@ test("設定画面から付け替えると、開いている画面にも効く",
   const opened = console.context.waitForEvent("page");
   await page.getByRole("button", { name: "設定", exact: true }).click();
   const options = await opened;
-  await options.getByRole("combobox", { name: /^shop-main .*区分$/ }).selectOption("prod");
+  await options.getByRole("radio", { name: /^shop-main .*本番$/ }).click();
   await expect(frame(page)).toBeVisible();
 });
 
@@ -539,21 +559,23 @@ for (const [position, atLeft] of [
   });
 }
 
-test("見本は、触れた環境に変わり、本番のほかには印を出さない", async ({ console }) => {
-  await console.seed("local", usesOregon("shop-prod"));
-  const page = await console.context.newPage();
-  await page.goto(console.optionsUrl);
+test("見本は、開いた区分の色と印になり、その区分のアカウントの名前を出す", async ({ console }) => {
+  await console.seed("local", usesOregon("shop-stg"));
+  const page = await openOptions(console, /^本番/);
   const shown = page.locator(".stage .mark");
   await expect(shown).toHaveCount(2);
-  await page.getByRole("group", { name: "検証 色" }).getByRole("radio", { name: "桃" }).click();
-  await expect(page.getByRole("button", { name: "検証", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await expect(page.locator(".stage .tag")).toHaveText("本番 shop-main");
+  // 設定は1つだけ開く
+  await page.getByRole("button", { name: /^検証/ }).click();
+  await expect(page.locator(".stage")).toHaveCount(1);
   await expect(shown).toHaveCount(0);
+  await expect(page.locator(".stage .tag")).toHaveText("検証 shop-stg");
+  await page.getByRole("group", { name: "検証 色" }).getByRole("radio", { name: "桃" }).click();
   await page.getByRole("checkbox", { name: "縁の光" }).click();
-  await expect(shown).toHaveCount(3);
-  await expect(page.getByRole("rowheader", { name: "shop-prod" })).toHaveCSS("--group", "#f2394b");
+  await expect(shown).toHaveCount(1);
+  await expect(page.locator(".stage")).toHaveCSS("--group", "#e95fa8");
+  await page.getByRole("button", { name: /^検証 1/ }).click();
+  await expect(page.locator(".stage")).toHaveCount(0);
 });
 
 test("エイリアスだけのアカウントが、設定画面でもコンソールと同じ環境になる", async ({
@@ -563,7 +585,10 @@ test("エイリアスだけのアカウントが、設定画面でもコンソ�
   await expect(tag(page)).toHaveText("本番 shop-prod");
   const options = await console.context.newPage();
   await options.goto(console.optionsUrl);
-  await expect(options.getByRole("rowheader")).toContainText("shop-prod", { timeout: 2000 });
+  await expect(options.getByRole("button", { name: /^shop-prod 111122223333/ })).toBeVisible({
+    timeout: 2000,
+  });
+  await expect(options.getByRole("button", { name: /^本番 1/ })).toBeVisible();
 });
 
 test("拡張の更新のあとに AWS がアイコンを書き換えても、点が残る", async ({ console }) => {
@@ -635,26 +660,21 @@ const setting = (page: Page, name: string) => page.getByRole("textbox", { name, 
 const groupsOf = async (console: Harness) =>
   ((await console.synced())["groups"] ?? []) as Record<string, unknown>[];
 
-test("区分の名前と語を変え、目立たせると、開いている画面にも効く", async ({ console }) => {
+test("区分を足して名前を付け、印を付けると、入れたアカウントの画面にも効く", async ({
+  console,
+}) => {
   const page = await console.open({ accountName: "shop-billing" });
   await expect(tag(page)).toHaveText("shop-billing");
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
-
-  await options.getByRole("button", { name: "区分を足す" }).click();
+  const options = await openOptions(console, /^区分を足す/);
   await expect(setting(options, "新しい区分 区分の名前")).toBeFocused();
   await options.keyboard.type("請求");
-  await options.keyboard.press("Enter");
-  await setting(options, "請求 名前に含まれる語（カンマ区切り）").fill("billing, payer");
-  // 欄を離れるのと同時に別の項目を押しても、書いた語が消えない
-  await options.getByRole("checkbox", { name: "請求 目立たせる" }).click();
+  // 欄を離れるのと同時に別の項目を押しても、書いた名前が消えない
+  await options.getByRole("checkbox", { name: "四隅" }).click();
+  await expect(options.getByRole("button", { name: /^請求 0/ })).toBeVisible();
+  await options.getByRole("radio", { name: "shop-billing 111122223333 請求" }).click();
   await expect(tag(page)).toHaveText("請求 shop-billing");
-  await expect(marks(page)).toHaveCount(2);
+  await expect(marks(page)).toHaveCount(1);
   await expect(page.locator("aws-console-frame .root")).toHaveCSS("--group", "#d3b11f");
-
-  await expect(setting(options, "請求 名前に含まれる語（カンマ区切り）")).toHaveValue(
-    "billing, payer",
-  );
 
   // 空の名前にはできず、元に戻る
   await setting(options, "請求 区分の名前").fill("  ");
@@ -662,8 +682,28 @@ test("区分の名前と語を変え、目立たせると、開いている画�
   await expect(setting(options, "請求 区分の名前")).toHaveValue("請求");
 
   // 透かし文字も、区分の名前になる
-  await console.seed("sync", only("watermark"));
+  await options.getByRole("checkbox", { name: "透かし文字" }).click();
   await expect(page.locator(".mark.watermark")).toHaveAttribute("data-name", "請求");
+});
+
+test("区分の並び順を変えると、一覧も、札の付け替えの画面も変わる", async ({ console }) => {
+  const page = await console.open();
+  const options = await openOptions(console, /^開発/);
+  const up = options.getByRole("button", { name: "開発 上へ" });
+  await up.click();
+  await up.click();
+  await expect(up).toHaveAttribute("aria-disabled", "true");
+  // 端に着いても、キー操作の続きができる
+  await expect(up).toBeFocused();
+  await expect(options.getByRole("heading", { level: 3, name: /札だけ|四隅/ })).toHaveText([
+    /^開発/,
+    /^本番/,
+    /^検証/,
+  ]);
+  await tag(page).click();
+  await expect(
+    page.locator("#panel").getByRole("group", { name: "区分" }).locator(".choice"),
+  ).toHaveText(["自動", "開発", "本番", "検証"]);
 });
 
 test("区分を消すと、そこへ付け替えたアカウントは自動に戻り、最初の一覧にも戻せる", async ({
@@ -672,8 +712,8 @@ test("区分を消すと、そこへ付け替えたアカウントは自動に�
   await console.seed("sync", { "group:111122223333": "stg" });
   const page = await console.open();
   await expect(tag(page)).toHaveText("検証 shop-prod");
-  const options = await console.context.newPage();
-  await options.goto(console.optionsUrl);
+  const options = await openOptions(console, /^検証/);
+  options.once("dialog", (dialog) => dialog.accept());
   await options.getByRole("button", { name: "検証 消す" }).click();
   await expect(tag(page)).toHaveText("本番 shop-prod");
   await expect(options.getByRole("button", { name: "区分を足す" })).toBeFocused();
@@ -683,24 +723,29 @@ test("区分を消すと、そこへ付け替えたアカウントは自動に�
   await expect(panel).toContainText("名前から「本番」と判断");
 
   options.once("dialog", (dialog) => dialog.accept());
-  await options.getByRole("button", { name: "最初に戻す" }).click();
-  await expect(options.getByRole("button", { name: "検証 消す" })).toBeVisible();
+  await options.getByRole("button", { name: "区分を最初に戻す" }).click();
+  await expect(options.getByRole("button", { name: /^検証/ })).toBeVisible();
   // 消した付け替えが生き返って、本番の印が消えることはない
   await expect(tag(page)).toHaveText("本番 shop-prod");
   expect(await console.synced()).toEqual({});
 });
 
 test("2枚の設定画面で別々の区分を同時に変えても、両方残る", async ({ console }) => {
-  const pages = await Promise.all([console.context.newPage(), console.context.newPage()]);
-  await Promise.all(pages.map((page) => page.goto(console.optionsUrl)));
+  const pages = [await openOptions(console, /^検証/), await openOptions(console, /^開発/)];
+  await Promise.all(pages.map((page) => page.getByRole("checkbox", { name: "四隅" }).click()));
+  await expect
+    .poll(async () => (await groupsOf(console)).map(({ marks: chosen }) => chosen))
+    .toEqual([["corners", "header"], ["corners"], ["corners"]]);
+});
+
+test("2枚の設定画面で同じ区分の見せ方を同時に選んでも、両方残る", async ({ console }) => {
+  const pages = [await openOptions(console, /^本番/), await openOptions(console, /^本番/)];
   await Promise.all(
-    ["検証 目立たせる", "開発 目立たせる"].map((name, i) =>
-      pages[i]?.getByRole("checkbox", { name }).click(),
-    ),
+    ["縁の光", "透かし文字"].map((name, i) => pages[i]?.getByRole("checkbox", { name }).click()),
   );
   await expect
-    .poll(async () => (await groupsOf(console)).map(({ highlight }) => highlight))
-    .toEqual([true, true, true]);
+    .poll(async () => (await groupsOf(console))[0]?.["marks"])
+    .toEqual(["corners", "glow", "header", "watermark"]);
 });
 
 test("名前から決まらないときはエイリアスで決め、その根拠を出す", async ({ console }) => {
@@ -718,8 +763,7 @@ test("全部を最大の長さにしても、同期に保存できる", async ({
     id: `group-${i}`,
     name: "あ".repeat(20),
     color: "violet",
-    highlight: false,
-    words: ["語".repeat(119)],
+    marks: ["corners", "glow", "header", "watermark"],
   }));
   await console.seed("sync", { groups: full });
   expect(await groupsOf(console)).toHaveLength(12);
@@ -729,43 +773,28 @@ test("全部を最大の長さにしても、同期に保存できる", async ({
 });
 
 test("設定画面が狭くても、横にはみ出さない", async ({ console }) => {
-  await console.seed("local", usesOregon("shop-prod"));
-  const page = await console.context.newPage();
-  const overflow: Record<number, number> = {};
-  for (const width of [480, 390, 320]) {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto(console.optionsUrl);
-    await expect(page.getByRole("rowheader")).toBeVisible();
-    overflow[width] = (await page.evaluate(() => document.documentElement.scrollWidth)) - width;
-  }
-  expect(overflow).toEqual({ 480: 0, 390: 0, 320: 0 });
-});
-
-test("狭くても、選択欄の見出しが見える", async ({ console }) => {
-  await console.seed("local", usesOregon("shop-prod"));
-  const page = await console.context.newPage();
-  await page.setViewportSize({ width: 600, height: 800 });
-  await page.goto(console.optionsUrl);
-  await expect(page.getByRole("rowheader")).toBeVisible();
-  await expect(page.getByText("いつものリージョン", { exact: true })).toBeVisible({ timeout: 500 });
-});
-
-test("名前から環境の分からないアカウントを先に並べ、付け替えても行は動かない", async ({
-  console,
-}) => {
   await console.seed("local", {
-    "name:111122223333": "shop-dev",
-    "name:777788889999": "shop-main",
+    ...imported(),
+    "name:111122220099": "shop-payment-gateway-integration-platform-dev",
+    [`portal:${PORTAL}`]: `${PORTAL}/start/`,
   });
-  const page = await console.context.newPage();
-  await page.goto(console.optionsUrl);
-  const names = page.getByRole("rowheader");
-  await expect(names).toContainText(["shop-main", "shop-dev"]);
-  const hint = page.getByText("灰色の点は");
-  await expect(hint).toBeVisible();
-  await page.getByRole("combobox", { name: /^shop-main .*区分$/ }).selectOption("prod");
-  await expect(hint).toBeHidden();
-  await expect(names).toContainText(["shop-main", "shop-dev"]);
+  const page = await openOptions(console, /^開発/);
+  const overflow: Record<string, number> = {};
+  for (const [name, state] of [
+    [/^開発/, "区分"],
+    [/^shop-payment/, "アカウント"],
+  ] as const) {
+    if (state === "アカウント") await page.getByRole("button", { name }).click();
+    for (const width of [1036, 720, 480, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      overflow[`${state} ${width}`] =
+        (await page.evaluate(() => document.documentElement.scrollWidth)) - width;
+    }
+  }
+  expect(
+    Object.values(overflow).every((value) => value <= 0),
+    JSON.stringify(overflow),
+  ).toBe(true);
 });
 
 test("無くなったエイリアスで、環境を決め続けない", async ({ console }) => {
@@ -828,7 +857,7 @@ for (const [name, group] of [
 ] as const) {
   test(`どの幅でも、区分が読めて「次へ」を隠さない（${group} ${name}）`, async ({ console }) => {
     await console.seed("sync", {
-      groups: [{ id: "prod", name: group, color: "red", highlight: true, words: ["prod"] }],
+      groups: [{ id: "prod", name: group, color: "red", marks: ["corners", "header"] }],
     });
     await console.seed("local", usesOregon(name));
     const page = await console.open({ accountName: name, region: "ap-northeast-1" });
@@ -859,16 +888,6 @@ for (const [name, group] of [
   });
 }
 
-test("2枚の設定画面で同時に選んだ見せ方が、両方残る", async ({ console }) => {
-  const pages = await Promise.all([console.context.newPage(), console.context.newPage()]);
-  await Promise.all(pages.map((page) => page.goto(console.optionsUrl)));
-  const [glow, watermark] = ["縁の光", "透かし文字"].map((name, i) =>
-    pages[i]?.getByRole("checkbox", { name }),
-  );
-  await Promise.all([glow?.click(), watermark?.click()]);
-  await expect.poll(() => console.synced()).toEqual({ "mark:glow": true, "mark:watermark": true });
-});
-
 test("番号しか分からないアカウントも、設定画面に並び、番号で聞き分けられる", async ({
   console,
 }) => {
@@ -879,14 +898,14 @@ test("番号しか分からないアカウントも、設定画面に並び、�
     "name:777788889999": "shop-prod",
   });
   await page.goto(console.optionsUrl);
-  for (const name of [/^111122223333 区分$/, /^shop-prod 444455556666 区分$/, /777788889999 区分$/])
-    await expect(page.getByRole("combobox", { name })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "111122223333 本番" })).toBeVisible();
+  for (const name of [/^shop-prod 444455556666/, /^shop-prod 777788889999/])
+    await expect(page.getByRole("button", { name })).toBeVisible();
 });
 
 test("強制カラーでも、環境の色を選べる", async ({ console }) => {
-  const page = await console.context.newPage();
+  const page = await openOptions(console, /^本番/);
   await page.emulateMedia({ forcedColors: "active" });
-  await page.goto(console.optionsUrl);
   const red = page.locator(".colors input").first();
   await expect(red).toHaveCSS("background-color", "rgb(242, 57, 75)");
   await expect(red).not.toHaveCSS("box-shadow", "none");
@@ -899,17 +918,17 @@ test.describe("英語", () => {
   }) => {
     const page = await console.open();
     await expect(tag(page)).toHaveText("Production shop-prod");
-    const options = await console.context.newPage();
-    await options.goto(console.optionsUrl);
+    const options = await openOptions(console, /^Staging/);
     // 色を変えて区分の一覧が保存されたあとでも、名前は言語に付いてくる
     await options.getByRole("group", { name: "Staging Color" }).getByTitle("Blue").click();
+    await options.getByRole("button", { name: /^Development/ }).click();
     await setting(options, "Development Label").fill("Playground");
     await options.keyboard.press("Enter");
     await options.getByRole("radio", { name: "日本語" }).click();
     await expect(tag(page)).toHaveText("本番 shop-prod");
-    await expect(options.getByRole("heading", { name: "区分" })).toBeVisible();
+    await expect(options.getByRole("heading", { name: "アカウント" })).toBeVisible();
     await expect(options.locator("html")).toHaveAttribute("lang", "ja");
-    await expect(setting(options, "検証 区分の名前")).toHaveValue("検証");
+    await expect(options.getByRole("button", { name: /^検証/ })).toBeVisible();
     await expect(setting(options, "Playground 区分の名前")).toHaveValue("Playground");
   });
   test("札と付け替えの画面を英語で出す", async ({ console }) => {
@@ -919,24 +938,10 @@ test.describe("英語", () => {
     await tag(page).click();
     await expect(page.getByRole("radio", { name: "Don't notify" })).toBeAttached();
   });
-  test("設定画面の色の列が、3つの環境でそろい、折り返さない", async ({ console }) => {
-    const page = await console.context.newPage();
-    await page.goto(console.optionsUrl);
-    await expect(page.locator(".colors")).toHaveCount(3);
-    const rows = await page.locator(".colors").evaluateAll((colors) =>
-      colors.map((row) => {
-        const boxes = [...row.querySelectorAll("input")].map((input) =>
-          input.getBoundingClientRect(),
-        );
-        return { left: boxes[0]?.x, lines: new Set(boxes.map(({ y }) => y)).size };
-      }),
-    );
-    expect(rows).toEqual(rows.map(() => ({ left: rows[0]?.left, lines: 1 })));
-  });
-  test("狭い設定画面でも、札の位置の選択肢が重ならない", async ({ console }) => {
-    const page = await console.context.newPage();
-    await page.goto(console.optionsUrl);
-    for (const width of [520, 390, 320]) {
+  test("狭い見本でも、札の位置の選択肢が重ならない", async ({ console }) => {
+    await console.seed("local", usesOregon("shop-payment-gateway-integration-prod"));
+    const page = await openOptions(console, /^shop-payment/);
+    for (const width of [1036, 520, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
       for (const name of ["Top center", "Top left", "Top right", "Bottom left", "Bottom right"]) {
         const position = page.getByRole("radio", { name });
@@ -981,29 +986,42 @@ test.describe("AI エージェント（WebMCP）", () => {
       labels: [{ id: "prod" }, { id: "stg" }, { id: "dev" }],
       accounts: [{ accountId: "111122223333", labelId: null, usualRegion: "us-west-2" }],
     });
-    const { saved, accountsWithThisLabel } = await call(options, "save_label", {
+    const { saved } = await call(options, "save_label", {
       name: "Shared",
       color: "blue",
-      words: ["billing", "audit"],
-      highlight: true,
+      highlightStyles: ["corners", "header"],
     });
-    expect(accountsWithThisLabel).toHaveLength(1);
+    const { id } = saved as { id: string };
+    const accountId = "111122223333";
+    const set = (change: object) =>
+      call(options, "set_accounts", { accounts: [{ accountId, ...change }] });
+    await set({ labelId: id });
     await expect(tag(page)).toHaveText("Shared shop-billing");
     await expect(marks(page)).toHaveCount(2);
-    await expect(setting(options, "Shared Label")).toHaveValue("Shared");
-
-    await call(options, "set_appearance", { language: "ja", highlightStyles: ["glow"] });
+    await expect(options.getByRole("button", { name: /^Shared 1/ })).toBeVisible();
+    expect(await call(options, "save_label", { id, highlightStyles: ["glow"] })).toMatchObject({
+      accountsWithThisLabel: [{ accountId }],
+    });
     await expect(page.locator(".mark.glow")).toBeVisible();
     await expect(marks(page)).toHaveCount(1);
-    await call(options, "set_accounts", {
-      accounts: [{ accountId: "111122223333", labelId: "stg", usualRegion: "ap-northeast-1" }],
+
+    // アカウントだけの見た目。渡した項目だけが変わり、label で区分に従う形へ戻る
+    await set({ color: "pink" });
+    await expect(page.locator("aws-console-frame .root")).toHaveCSS("--group", "#e95fa8");
+    expect(await set({ highlightStyles: [] })).toMatchObject({
+      accounts: [{ color: "pink", highlightStyles: [], ownLook: ["color", "highlightStyles"] }],
     });
+    await expect(marks(page)).toHaveCount(0);
+    await set({ color: "label", highlightStyles: "label" });
+    await expect(marks(page)).toHaveCount(1);
+    expect(Object.keys(await console.synced())).not.toContain(`look:${accountId}`);
+
+    await call(options, "set_appearance", { language: "ja", tagPosition: "top-left" });
+    await set({ labelId: "stg", usualRegion: "ap-northeast-1" });
     await expect(tag(page)).toHaveText("今はオレゴン。いつもはap-northeast-1検証 shop-billing");
-    await call(options, "set_accounts", {
-      accounts: [{ accountId: "111122223333", labelId: "auto", usualRegion: "off" }],
-    });
+    await set({ labelId: id, usualRegion: "off" });
     await expect(tag(page)).toHaveText("Shared shop-billing");
-    await call(options, "delete_label", { id: (saved as { id: string }).id });
+    await call(options, "delete_label", { id });
     await expect(tag(page)).toHaveText("shop-billing");
   });
 
@@ -1011,14 +1029,14 @@ test.describe("AI エージェント（WebMCP）", () => {
     await console.seed("local", usesOregon("shop-prod"));
     const options = await console.context.newPage();
     await options.goto(console.optionsUrl);
-    await expect(options.getByRole("rowheader")).toBeVisible();
+    await expect(options.getByRole("button", { name: /^shop-prod / })).toBeVisible();
     for (const [name, input] of [
       ["save_label", {}],
       ["save_label", { id: "gone", color: "red" }],
       ["save_label", { id: "prod", color: "gold" }],
       ["save_label", { id: "prod", name: " " }],
-      ["save_label", { id: "prod", words: "prod" }],
-      ["save_label", { id: "prod", words: ["a".repeat(121)] }],
+      ["save_label", { id: "prod", highlightStyles: "corners" }],
+      ["save_label", { id: "prod", highlightStyles: ["frame"] }],
       ["delete_label", {}],
       ["set_accounts", { accounts: [{ accountId: "444455556666", labelId: "prod" }] }],
       [
@@ -1030,7 +1048,11 @@ test.describe("AI エージェント（WebMCP）", () => {
           ],
         },
       ],
-      ["set_appearance", { tagPosition: "top-left", highlightStyles: ["frame"] }],
+      [
+        "set_accounts",
+        { accounts: [{ accountId: "111122223333", labelId: "dev", color: "gold" }] },
+      ],
+      ["set_appearance", { language: "ja", tagPosition: "center" }],
     ] as const)
       await expect(
         call(options, name, input),

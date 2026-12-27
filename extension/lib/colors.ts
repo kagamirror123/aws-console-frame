@@ -18,6 +18,6 @@ export const COLORS = Object.keys(PALETTE) as Color[];
 /** 区分の決まっていないアカウント。どの区分とも紛れないよう、選べる色には入れない */
 const UNGROUPED = "#8b97a6";
 
-export function groupColor(group: { color: Color } | null): string {
-  return group === null ? UNGROUPED : PALETTE[group.color];
+export function groupColor({ color }: { color: Color | null }): string {
+  return color === null ? UNGROUPED : PALETTE[color];
 }
