@@ -9,6 +9,7 @@ import { COLORS } from "./colors";
 import { defaultGroups, type Group } from "./groups";
 import { LANGUAGES, type Language } from "./i18n";
 import { MARKS, type Mark } from "./marks";
+import { isPortal } from "./portal";
 import { addHour, type Region, type RegionVisit, type RegionVisits } from "./region";
 import type { AccountLook, KnownAccount, Memory, Override } from "./view";
 
@@ -44,6 +45,8 @@ const groupKey = (accountId: string) => `group:${accountId}`;
 const regionKey = (accountId: string) => `region:${accountId}`;
 const lookKey = (accountId: string) => `look:${accountId}`;
 const nameKey = (accountId: string) => `name:${accountId}`;
+const PORTAL = "portal:";
+const portalKey = (url: string) => PORTAL + new URL(url).origin;
 const aliasKey = (accountId: string) => `alias:${accountId}`;
 const visitKey = (accountId: string, code: string) => `visit:${accountId}:${code}`;
 
@@ -276,6 +279,24 @@ export async function loadMemory(accountId: string): Promise<Memory> {
   return parseMemory(await browser.storage.local.get(null), accountId);
 }
 
+/** ポータルから読んだ名前。書くのは名前だけで、区分や見た目には触らない。初めて名前の分かった数を返す */
+export async function saveNames(
+  accounts: readonly { accountId: string; name: string }[],
+): Promise<number> {
+  const past = await browser.storage.local.get(accounts.map(({ accountId }) => nameKey(accountId)));
+  const changed = accounts.filter(({ accountId, name }) => past[nameKey(accountId)] !== name);
+  if (changed.length > 0)
+    await browser.storage.local.set(
+      Object.fromEntries(changed.map(({ accountId, name }) => [nameKey(accountId), name])),
+    );
+  return changed.filter(({ accountId }) => past[nameKey(accountId)] === undefined).length;
+}
+
+/** 取り込んだポータルを、設定画面から開けるように覚える。会社ごとに違うので、オリジンごとに1つ置く */
+export async function savePortal(url: string): Promise<void> {
+  await browser.storage.local.set({ [portalKey(url)]: url });
+}
+
 export async function saveName(accountId: string, name: string): Promise<void> {
   await browser.storage.local.set({ [nameKey(accountId)]: name });
 }
@@ -302,6 +323,8 @@ export function watchStorage(callback: () => void): () => void {
 export interface Saved {
   look: Look;
   accounts: KnownAccount[];
+  /** 取り込んだことのあるポータルの URL */
+  portals: string[];
 }
 
 export async function loadAll(): Promise<Saved> {
@@ -319,5 +342,10 @@ export async function loadAll(): Promise<Saved> {
     memory: parseMemory(local, accountId),
     override: parseOverride(sync, accountId),
   }));
-  return { look: parseLook(sync), accounts };
+  const portals = Object.entries(local)
+    .filter(([key]) => key.startsWith(PORTAL))
+    .map(([, url]) => url)
+    .filter((url) => typeof url === "string")
+    .filter(isPortal);
+  return { look: parseLook(sync), accounts, portals };
 }

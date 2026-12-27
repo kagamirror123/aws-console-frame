@@ -1,0 +1,101 @@
+@import "../../components/tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* color-scheme は host に書いても、WXT の all: initial !important に負ける */
+.notice {
+  color-scheme: light;
+  position: fixed;
+  z-index: 2147483647;
+  inset-block-start: 16px;
+  inset-inline-end: 16px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  inline-size: min(360px, 100vw - 32px);
+  padding: 14px 14px 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 30%);
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+
+  &[data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  .icon svg {
+    display: block;
+    inline-size: 26px;
+  }
+}
+
+h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+button {
+  padding: 5px 13px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.actions {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quiet {
+  border-color: #0000;
+  color: var(--accent);
+}
+
+.close {
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 0;
+  border: 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+
+  &::before {
+    content: "×" / "";
+  }
+
+  &:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+}

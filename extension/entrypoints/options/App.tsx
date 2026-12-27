@@ -1,7 +1,9 @@
 import icon from "../../../assets/icon.svg";
 import { useEffect, useRef, useState } from "react";
+import { browser } from "wxt/browser";
 import { defaultGroups, MAX_GROUPS, newGroup } from "@/lib/groups";
 import { LANGUAGES, setLanguage, t, type Language } from "@/lib/i18n";
+import { portalOrigin } from "@/lib/portal";
 import {
   loadAll,
   resetGroups,
@@ -13,6 +15,7 @@ import {
 import { nextQueue, resolveAll, type Row } from "@/lib/view";
 import type { Shared } from "./Accounts";
 import { GroupList } from "./Groups";
+import { Portals, type Portal } from "./Portals";
 import { SortTable } from "./Sort";
 
 function LanguagePicker({ language }: { language: Language }) {
@@ -39,6 +42,7 @@ interface State {
   rows: Row[];
   /** 「まだ分けていない」表に並べるアカウント */
   queue: string[];
+  portals: Portal[];
 }
 
 export function App() {
@@ -54,7 +58,13 @@ export function App() {
     const load = async () => {
       latest += 1;
       const turn = latest;
-      const { look, accounts } = await loadAll();
+      const { look, accounts, portals } = await loadAll();
+      const permitted = await Promise.all(
+        portals.map(async (url) => ({
+          url,
+          allowed: await browser.permissions.contains({ origins: [portalOrigin(url)] }),
+        })),
+      );
       // 後から読み始めたものを、先に読み始めた古い内容で上書きしない
       if (turn !== latest) return;
       setLanguage(look.language);
@@ -64,13 +74,18 @@ export function App() {
         look,
         rows,
         queue: nextQueue(past?.queue ?? [], rows),
+        portals: permitted,
       }));
     };
     const reload = () => void load();
     reload();
+    browser.permissions.onAdded.addListener(reload);
+    browser.permissions.onRemoved.addListener(reload);
     // コンソール側で付け替えた内容も、開いたままの設定画面に出す
     const unwatch = watchStorage(reload);
     return () => {
+      browser.permissions.onAdded.removeListener(reload);
+      browser.permissions.onRemoved.removeListener(reload);
       unwatch();
     };
   }, []);
@@ -88,7 +103,7 @@ export function App() {
   }, [isSorting]);
 
   if (state === null) return null;
-  const { look, rows, queue } = state;
+  const { look, rows, queue, portals } = state;
   const { groups, language, position } = look;
   const byId = new Map(rows.map((row) => [row.accountId, row]));
   const regions = new Map(
@@ -115,6 +130,7 @@ export function App() {
         </h1>
         <LanguagePicker language={language} />
       </header>
+      {portals.length === 0 && <Portals portals={portals} />}
       <section>
         <div className="title">
           <h2 ref={heading} tabIndex={-1}>
@@ -168,6 +184,7 @@ export function App() {
           </div>
         )}
       </section>
+      {portals.length > 0 && <Portals portals={portals} />}
       {"modelContext" in document && (
         <section>
           <h2>{t("optionsAgent")}</h2>
